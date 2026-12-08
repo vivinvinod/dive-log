@@ -1,0 +1,9 @@
+# Subsurface backups / scratch exports
+*.bak
+*.xml.v-*
+test.csv
+# original, full-size photos (web copies are generated into docs/photos)
+photos/*
+!photos/captions.json
+.shots/
+__pycache__/
