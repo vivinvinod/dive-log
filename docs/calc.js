@@ -170,6 +170,17 @@ window.DiveCalc = (() => {
     });
 
     S.endGF = pts[pts.length - 1].gf;
+    // safety stop: time spent at 3-6 m (with a little sensor tolerance) after last leaving 9 m
+    let lastDeep = -1;
+    pts.forEach((p, i) => { if (p.d > 9) lastDeep = i; });
+    let stopSec = 0;
+    if (lastDeep >= 0) {
+      for (let i = lastDeep + 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        if (a.d >= 2.5 && a.d <= 6.5 && b.d >= 2.5 && b.d <= 6.5) stopSec += b.t - a.t;
+      }
+    }
+    S.safetyStopMin = stopSec / 60;
     if (dive.manual) { S.maxAscent = null; S.maxDescent = null; } // straight-line profile: rates are meaningless
     S.startGF = pts[0].gf;
     return { points: pts, tissuesOut: tis, summary: S };

@@ -8,9 +8,15 @@ A static website for my scuba diving logbook. It is generated from my
   surface GF, ascent and descent rates, ppO₂/ppN₂, NDL, CNS, temperature, duration,
   surface interval, weight, dives per year and depth distribution.
 - **Logbook**: a table you can search and sort, with filters for year, country, tag and trip.
+- **Safety checks**: each dive is checked for a 3-minute safety stop, ascent rate, gas reserve,
+  no-deco margin, surfacing GF and ppO₂, shown on the dive page, in the logbook and as a grid on
+  the overview.
+- **Dive plan**: a printable plan sheet that combines no-deco limit, gas, MOD, turn pressure,
+  rock bottom, weight and what your log says about the site.
 - **Calculators**: nitrox (MOD, best mix, EAD, CNS), weight check (with a short explanation and
   a comparison with your logged weights), no-deco limits with repetitive dives, gas plan and
-  rock bottom, air time remaining and SAC from a dive.
+  rock bottom, air time remaining, SAC from a dive, and checklists (buddy check, briefing,
+  before and after the dive, and an editable packing list).
 - **Dive pages**: a depth profile plus curves you can switch on and off, overlaid on the profile or shown as separate charts, for tank pressure,
   air consumption (SAC), vertical speed, ppO₂, ppN₂, surface GF, a tissue nitrogen
   heatmap, NDL and temperature. All charts share one time axis. Move the pointer along

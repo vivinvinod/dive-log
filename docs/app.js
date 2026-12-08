@@ -251,6 +251,7 @@
         ${trips.slice().reverse().map((t) => `<a class="trip" href="#/log?trip=${encodeURIComponent(t.key)}"><b>${esc(t.name)}</b>
           <span class="muted">${dateStr(t.dives[0].date)} · ${t.dives.length} dive${t.dives.length > 1 ? "s" : ""} · max ${fmt(Math.max(...t.dives.map((d) => d.maxDepth || 0)))} m</span></a>`).join("")}
       </div></div>
+      ${checksMatrix()}
       <div class="section">
         <div class="chart-head"><h2>Statistics per dive</h2><span class="muted small">Select the charts to show. Click a dot to open that dive.</span></div>
         ${chips("ov-chips", OVERVIEW, overviewState)}
@@ -280,9 +281,9 @@
       tag: params.get("tag") || "", trip: params.get("trip") || "", sort: "n", dir: -1 };
     const opt = (list, cur, all) => `<option value="">${all}</option>` + list.map((v) => `<option ${v === cur ? "selected" : ""}>${esc(v)}</option>`).join("");
     const maxD = Math.max(...DIVES.map((d) => d.maxDepth || 0));
-    const get = { gf: (d) => d.calc.endGF };
+    const get = { gf: (d) => d.calc.endGF, checks: (d) => { const s = checkSummary(safetyChecks(d)); return s.n ? s.ok / s.n : -1; } };
     const cols = [["n", "#", "num"], ["date", "Date"], ["site", "Site"], ["maxDepth", "Depth", "num"], ["duration", "Time", "num"],
-      ["water", "Water", "num"], ["sac", "SAC", "num"], ["gf", "Surface GF", "num"], ["rating", "Rating"], ["", "Photos"]];
+      ["water", "Water", "num"], ["sac", "SAC", "num"], ["gf", "Surface GF", "num"], ["checks", "Checks"], ["rating", "Rating"], ["", "Photos"]];
 
     app.innerHTML = `
       <div class="filters">
@@ -310,7 +311,7 @@
         <td>${esc(d.site || "–")}<br><span class="muted">${esc(country(d) || "")}</span></td>
         <td class="num"><span class="depthbar" style="width:${Math.round(((d.maxDepth || 0) / maxD) * 50)}px"></span>${fmt(d.maxDepth)} m</td>
         <td class="num">${mins(d.duration)}</td><td class="num">${d.water != null ? fmt(d.water) + " °C" : "–"}</td>
-        <td class="num">${d.sac ? fmt(d.sac) : "–"}</td><td class="num">${fmt(d.calc.endGF, 0)} %</td><td>${stars(d.rating)}</td>
+        <td class="num">${d.sac ? fmt(d.sac) : "–"}</td><td class="num">${fmt(d.calc.endGF, 0)} %</td><td>${(() => { const c = checkSummary(safetyChecks(d)); return c.n ? `<span class="ck-cell" title="${c.ok} of ${c.n} safety checks OK">${icon(c.worst)} ${c.ok}/${c.n}</span>` : "–"; })()}</td><td>${stars(d.rating)}</td>
         <td><div class="thumbs">${(d.photos || []).slice(0, 3).map((p) => `<img loading="lazy" src="${p.thumb}" alt="">`).join("")}</div></td></tr>`).join("") ||
         `<tr><td colspan="${cols.length}" class="empty">No dives match.</td></tr>`;
       app.querySelector("#count").textContent = `${rows.length} dive${rows.length === 1 ? "" : "s"}`;
@@ -568,6 +569,7 @@
         <div class="tile"><div class="v">${k.maxAscent != null ? `${fmt(k.maxAscent)}<small>m/min</small>` : "–"}</div><div class="l">Fastest ascent</div></div>
         <div class="tile"><div class="v">${fmt(k.maxPpO2, 2)}<small>bar</small></div><div class="l">Max ppO₂</div></div>
       </div>
+      ${checksCard(d)}
       <div class="card section">
         <div class="chart-head"><h2>Profile${d.manual ? ' <span class="muted">(entered by hand, estimated)</span>' : ""}</h2>
           <span class="muted small">Move along any chart to read all values at that moment.</span></div>
@@ -633,10 +635,97 @@
     return 45;
   }
   const loggedSac = (() => { const s = DIVES.filter((d) => d.sac && !d.manual).map((d) => d.sac); return s.length ? Math.round((sum(s) / s.length) * 10) / 10 : 18; })();
+  const makeEnv = (salt, psurf) => {
+    const barPerM = ((salt ? 1030 : 1000) * CALC.G) / 1e5;
+    return { salt, psurf, barPerM, pamb: (d) => psurf + d * barPerM };
+  };
+  const ndlText = (x) => (x === Infinity || x > 200 ? "> 200" : x <= 0 ? "deco" : fmt(Math.floor(x), 0));
+
+  // ---- weighting: rule-of-thumb for salt water, share of body weight plus fixed extras
+  const SUITS = {
+    "Swimsuit / none": { pct: 0, add: 0, kind: "none", say: "no exposure suit adds almost no buoyancy" },
+    "Skin / rash guard": { pct: 0.02, add: 0, kind: "skin", say: "a skin suit adds very little buoyancy" },
+    "3 mm shorty": { pct: 0.04, add: 0, kind: "shorty", say: "a 3 mm shorty traps a little gas in its neoprene" },
+    "3 mm full suit": { pct: 0.06, add: 0, kind: "3", say: "a 3 mm full suit adds about 6% of body weight in buoyancy" },
+    "5 mm full suit": { pct: 0.08, add: 0, kind: "5", say: "a 5 mm full suit adds about 8% of body weight in buoyancy" },
+    "7 mm full suit": { pct: 0.1, add: 0, kind: "7", say: "a 7 mm full suit adds about 10% of body weight in buoyancy" },
+    "7 mm + hood, gloves, boots": { pct: 0.1, add: 1.5, kind: "7", say: "a 7 mm suit adds about 10% of body weight, and hood, gloves and boots add roughly 1.5 kg more" },
+    "Drysuit, shell + undersuit": { pct: 0.1, add: 3, kind: "dry", say: "a shell drysuit with undergarments needs about 10% of body weight plus around 3 kg for the trapped air" },
+    "Drysuit, neoprene": { pct: 0.12, add: 4, kind: "dry", say: "a neoprene drysuit needs about 12% of body weight plus around 4 kg" },
+  };
+  const TANKS = {
+    "Steel 12 l": { add: -1, say: "a steel 12 l tank stays negative when nearly empty, so you need about 1 kg less" },
+    "Steel 15 l": { add: -2, say: "a steel 15 l tank stays clearly negative, so you need about 2 kg less" },
+    "Steel 10 l": { add: -0.5, say: "a steel 10 l tank is slightly negative when nearly empty, saving about 0.5 kg" },
+    "Aluminium 11.1 l (AL80)": { add: 2, say: "an aluminium 11 l tank turns about 2 kg buoyant when nearly empty, so you add that" },
+    "Aluminium 7 l": { add: 1, say: "a small aluminium tank turns about 1 kg buoyant when nearly empty" },
+  };
+  /** Suit kind from the free-text suit field in the log. */
+  const suitKind = (txt) => {
+    if (!txt) return null;
+    if (/dry/i.test(txt)) return "dry";
+    if (/shorty/i.test(txt)) return "shorty";
+    if (/skin|lycra|rash/i.test(txt)) return "skin";
+    const m = txt.match(/(\d+(?:\.\d+)?)\s*mm/i);
+    return m ? String(Math.round(+m[1])) : null;
+  };
+  const overweighted = (d) => /over\s*-?weight/i.test(`${d.notes || ""} ${(d.tags || []).join(" ")}`);
+
+  function weightPlan(body, suitName, tankName, e) {
+    const suit = SUITS[suitName] || SUITS["5 mm full suit"], tank = TANKS[tankName] || TANKS["Steel 12 l"];
+    const base = body * suit.pct + suit.add;
+    const fresh = e.salt ? 0 : -0.025 * body;
+    const kg = Math.max(0, Math.round((base + tank.add + fresh) * 2) / 2);
+    const why = `In ${e.salt ? "salt" : "fresh"} water at ${fmt(body, 0)} kg, ${suit.say} (${fmt(base, 1)} kg)` +
+      `${e.salt ? "" : `; fresh water is less buoyant, so about ${fmt(-fresh, 1)} kg comes off`}; ${tank.say}.`;
+    const all = DIVES.filter((d) => d.weight != null && suitKind(d.suit) === suit.kind && (d.salt !== false) === e.salt);
+    const over = all.filter(overweighted), used = all.filter((d) => !overweighted(d));
+    const ws = used.map((d) => d.weight);
+    let log = ws.length
+      ? `Your log: ${ws.length} dive${ws.length > 1 ? "s" : ""} in a similar suit in ${e.salt ? "salt" : "fresh"} water used ${fmt(Math.min(...ws), 1)}${Math.max(...ws) !== Math.min(...ws) ? `–${fmt(Math.max(...ws), 1)}` : ""} kg.`
+      : "No logged dives with a similar suit and water type to compare.";
+    if (over.length) log += ` Left out: ${over.map((d) => `#${d.n} (${fmt(d.weight, 1)} kg)`).join(", ")}, noted as overweighted.`;
+    return { kg, why, log, logged: ws };
+  }
+
+  function gasPlan(v, e) {
+    const P = e.pamb(v.depth), stop = Math.min(5, v.depth);
+    const avgP = (a, b) => e.pamb((a + b) / 2);
+    const desc = v.depth / 18, bottom = Math.max(0, v.time - desc), up = (v.depth - stop) / 9;
+    const ascentFactor = up * avgP(v.depth, stop) + 3 * e.pamb(stop) + (stop / 9) * avgP(stop, 0);
+    const litres = v.sac * (desc * avgP(0, v.depth) + bottom * P + ascentFactor);
+    const endP = v.start - litres / v.cyl;
+    // rock bottom: 1 min to sort out the problem at depth, then ascent and stop, two divers at stressed SAC
+    const team = v.sac * v.stress * 2;
+    const rbL = team * (1 * P + ascentFactor);
+    const rb = Math.ceil(rbL / v.cyl / 10) * 10;
+    const floor = Math.max(rb, v.reserve);
+    const fixedL = v.sac * (desc * avgP(0, v.depth) + ascentFactor);
+    const maxBottom = desc + Math.max(0, ((v.start - floor) * v.cyl - fixedL) / (v.sac * P));
+    const turn = Math.ceil((v.start - (v.start - floor) / 2) / 5) * 5;
+    return { litres, bar: litres / v.cyl, endP, team, rbL, rb, floor, maxBottom, turn };
+  }
+
+  function nitroxPlan(o2, pp, depth, time, e) {
+    const f = o2 / 100, P = e.pamb(depth);
+    const lim = cnsLimit(P * f);
+    return {
+      mod: Math.max(0, (pp / f - e.psurf) / e.barPerM),
+      mod16: Math.max(0, (1.6 / f - e.psurf) / e.barPerM),
+      best: Math.min(100, Math.floor((pp / P) * 100)),
+      pp: P * f,
+      ead: Math.max(0, ((P * (1 - f)) / 0.7902 - e.psurf) / e.barPerM),
+      lim, cns: lim === Infinity ? 0 : lim === 0 ? Infinity : (time / lim) * 100,
+    };
+  }
+
+  function res(label, value, unit, note = "", warn = false) {
+    return `<div class="res${warn ? " warn" : ""}"><div class="v">${value}${unit ? `<small>${unit}</small>` : ""}</div><div class="l">${label}</div>${note ? `<div class="${warn ? "note" : "l"}">${esc(note)}</div>` : ""}</div>`;
+  }
 
   const CALCS = [
     {
-      id: "nitrox", title: "Nitrox: MOD, best mix and oxygen exposure",
+      id: "nitrox", title: "Nitrox", long: "Nitrox: MOD, best mix and oxygen exposure",
       desc: "Maximum operating depth for a mix, the best mix for a planned depth, and the oxygen and narcotic load at that depth.",
       fields: [
         { id: "o2", label: "O₂ in mix (%)", value: 32, min: 21, max: 100, step: 1 },
@@ -645,26 +734,34 @@
         { id: "time", label: "Planned time (min)", value: 45, min: 1, max: 300, step: 1 },
       ],
       run(v, e) {
-        const f = v.o2 / 100, P = e.pamb(v.depth);
-        const mod = Math.max(0, (v.pp / f - e.psurf) / e.barPerM);
-        const mod16 = Math.max(0, (1.6 / f - e.psurf) / e.barPerM);
-        const best = Math.min(100, Math.floor((v.pp / P) * 100));
-        const pp = P * f;
-        const ead = Math.max(0, ((P * (1 - f)) / 0.7902 - e.psurf) / e.barPerM);
-        const lim = cnsLimit(pp), cns = lim === Infinity ? 0 : lim === 0 ? Infinity : (v.time / lim) * 100;
+        const n = nitroxPlan(v.o2, v.pp, v.depth, v.time, e);
         return [
-          res("MOD", fmt(mod, 1), "m", `at ppO₂ ${v.pp} bar`),
-          res("Contingency MOD", fmt(mod16, 1), "m", "at ppO₂ 1.6 bar"),
-          res("Best mix", best >= 21 ? `EAN${best}` : "Air", "", best < 21 ? "depth too deep for nitrox at this ppO₂" : `for ${fmt(v.depth, 0)} m at ${v.pp} bar`),
-          res(`ppO₂ at ${fmt(v.depth, 0)} m`, fmtF(pp, 2), "bar", pp > v.pp ? "exceeds your limit" : "", pp > v.pp),
-          res("Equivalent air depth", fmt(ead, 1), "m", "narcotic / N₂ equivalent on air"),
-          res("CNS for the planned time", cns === Infinity ? "over" : fmt(cns, 0), cns === Infinity ? "" : "%", lim === Infinity ? "ppO₂ below 0.5 bar" : `NOAA limit ${fmt(lim, 0)} min at this ppO₂`, cns > 80),
+          res("MOD", fmt(n.mod, 1), "m", `at ppO₂ ${v.pp} bar`),
+          res("Contingency MOD", fmt(n.mod16, 1), "m", "at ppO₂ 1.6 bar"),
+          res("Best mix", n.best >= 21 ? `EAN${n.best}` : "Air", "", n.best < 21 ? "too deep for nitrox at this ppO₂" : `for ${fmt(v.depth, 0)} m at ${v.pp} bar`),
+          res(`ppO₂ at ${fmt(v.depth, 0)} m`, fmtF(n.pp, 2), "bar", n.pp > v.pp ? "exceeds your limit" : "", n.pp > v.pp),
+          res("Equivalent air depth", fmt(n.ead, 1), "m", "narcotic / N₂ equivalent on air"),
+          res("CNS for the planned time", n.cns === Infinity ? "over" : fmt(n.cns, 0), n.cns === Infinity ? "" : "%", n.lim === Infinity ? "ppO₂ below 0.5 bar" : `NOAA limit ${fmt(n.lim, 0)} min at this ppO₂`, n.cns > 80),
         ].join("");
       },
     },
     {
-      id: "ndl", title: "No-decompression limit",
-      desc: `Bühlmann ZHL-16C with your gradient factor, descending at 18 m/min; bottom time counts from leaving the surface. Optionally add a previous dive (square profile, 3-minute stop at 5 m) and the surface interval since.`,
+      id: "weight", title: "Weight", long: "Weight check",
+      desc: "A starting point for how much lead to carry. Confirm it with a buoyancy check at the surface with about 50 bar left.",
+      fields: [
+        { id: "body", label: "Your weight (kg)", value: 75, min: 30, max: 200, step: 1 },
+        { id: "suit", label: "Suit", type: "select", value: "5 mm full suit", options: Object.keys(SUITS) },
+        { id: "tank", label: "Tank", type: "select", value: "Aluminium 11.1 l (AL80)", options: Object.keys(TANKS) },
+      ],
+      run(v, e) {
+        const w = weightPlan(v.body, v.suit, v.tank, e);
+        return res("Suggested weight", fmt(w.kg, 1), "kg", "starting point, then check at the surface") +
+          `<p class="why">${esc(w.why)}</p><p class="muted small span-all">${esc(w.log)}</p>`;
+      },
+    },
+    {
+      id: "ndl", title: "No-deco limit", long: "No-decompression limit",
+      desc: "Bühlmann ZHL-16C with your gradient factor, descending at 18 m/min; bottom time counts from leaving the surface. Optionally add a previous dive (square profile, 3-minute stop at 5 m) and the surface interval since.",
       fields: [
         { id: "depth", label: "Depth (m)", value: 18, min: 3, max: 60, step: 1 },
         { id: "o2", label: "O₂ in mix (%)", value: 21, min: 21, max: 40, step: 1 },
@@ -679,22 +776,22 @@
         const prev = v.rep === "yes" ? { depth: v.pdepth, time: v.ptime, fO2: v.po2 / 100, si: v.si } : null;
         const plan = (depth, o2) => CALC.planNdl({ depth, fO2: o2 / 100, gf: v.gf / 100, salt: e.salt, psurf: e.psurf, prev });
         const r = plan(v.depth, v.o2);
-        const mod = (1.4 / (v.o2 / 100) - e.psurf) / e.barPerM;
-        const nd = (x) => (x === Infinity || x > 200 ? "> 200" : x <= 0 ? "deco" : fmt(Math.floor(x), 0));
+        const modOf = (o2) => (1.4 / (o2 / 100) - e.psurf) / e.barPerM;
         const mixes = [21, 32, 36].concat([21, 32, 36].includes(v.o2) ? [] : [v.o2]);
         let table = `<table class="mini"><thead><tr><th>Depth</th>${mixes.map((m) => `<th>${m === 21 ? "Air" : "EAN" + m}</th>`).join("")}</tr></thead><tbody>`;
         for (let dd = 9; dd <= 40; dd += 3) {
-          table += `<tr><td>${dd} m</td>${mixes.map((m) => { const md = (1.4 / (m / 100) - e.psurf) / e.barPerM; return `<td>${dd > md + 0.05 ? '<span class="muted">past MOD</span>' : nd(plan(dd, m).ndl)}</td>`; }).join("")}</tr>`;
+          table += `<tr${dd === Math.round(v.depth / 3) * 3 ? ' class="hi"' : ""}><td>${dd} m</td>${mixes.map((m) => `<td>${dd > modOf(m) + 0.05 ? '<span class="muted">past MOD</span>' : ndlText(plan(dd, m).ndl)}</td>`).join("")}</tr>`;
         }
         table += `</tbody></table>`;
+        const past = v.depth > modOf(v.o2) + 0.05;
         return [
-          res("No-deco limit", nd(r.ndl), r.ndl > 0 && r.ndl !== Infinity && r.ndl <= 200 ? "min" : "", v.depth > mod + 0.05 ? `deeper than this mix's MOD (${fmt(mod, 1)} m at 1.4 bar)` : `at ${fmt(v.depth, 0)} m`, v.depth > mod + 0.05),
+          res("No-deco limit", ndlText(r.ndl), r.ndl > 0 && r.ndl !== Infinity && r.ndl <= 200 ? "min" : "", past ? `deeper than this mix's MOD (${fmt(modOf(v.o2), 1)} m at 1.4 bar)` : `at ${fmt(v.depth, 0)} m`, past),
           prev ? res("Residual surface GF", fmt(r.startGF, 0), "%", "at the start of this dive") : "",
-        ].join("") + `<div class="subhead" style="grid-column:1/-1">No-deco limits (min) at GF ${fmt(v.gf, 0)}%${prev ? ", with the previous dive" : ""}; ppO₂ limit 1.4 bar</div><div style="grid-column:1/-1">${table}</div>`;
+        ].join("") + `<div class="subhead span-all">No-deco limits (min) at GF ${fmt(v.gf, 0)}%${prev ? ", with the previous dive" : ""}; ppO₂ limit 1.4 bar</div><div class="span-all">${table}</div>`;
       },
     },
     {
-      id: "gas", title: "Gas plan and rock bottom",
+      id: "gas", title: "Gas plan", long: "Gas plan and rock bottom",
       desc: "Gas for a square-profile dive (descent 18 m/min, ascent 9 m/min, 3-minute stop at 5 m), and the minimum gas to bring you and a buddy up from depth when something goes wrong.",
       fields: [
         { id: "cyl", label: "Cylinder (l)", value: 12, min: 1, max: 30, step: 0.5 },
@@ -706,31 +803,18 @@
         { id: "reserve", label: "Reserve on surfacing (bar)", value: 50, min: 0, max: 100, step: 5 },
       ],
       run(v, e) {
-        const P = e.pamb(v.depth), stop = Math.min(5, v.depth);
-        const avgP = (a, b) => e.pamb((a + b) / 2);
-        const desc = v.depth / 18, bottom = Math.max(0, v.time - desc), up = (v.depth - stop) / 9;
-        const litres = v.sac * (desc * avgP(0, v.depth) + bottom * P + up * avgP(v.depth, stop) + 3 * e.pamb(stop) + (stop / 9) * avgP(stop, 0));
-        const bar = litres / v.cyl, endP = v.start - bar;
-        // rock bottom: 1 min to sort the problem at depth, then ascent and stop, two divers at stressed SAC
-        const team = v.sac * v.stress * 2;
-        const rbL = team * (1 * P + up * avgP(v.depth, stop) + 3 * e.pamb(stop) + (stop / 9) * avgP(stop, 0));
-        const rb = Math.ceil(rbL / v.cyl / 10) * 10;
-        // longest bottom time that still leaves rock bottom (and the reserve) in the cylinder
-        const floor = Math.max(rb, v.reserve);
-        const fixedL = v.sac * (desc * avgP(0, v.depth) + up * avgP(v.depth, stop) + 3 * e.pamb(stop) + (stop / 9) * avgP(stop, 0));
-        const maxBottom = desc + Math.max(0, ((v.start - floor) * v.cyl - fixedL) / (v.sac * P));
-        const turn = v.start - (v.start - floor) / 2;
+        const g = gasPlan(v, e);
         return [
-          res("Gas needed", fmt(litres, 0), "l", `${fmt(bar, 0)} bar from this cylinder`),
-          res("Pressure on surfacing", fmt(endP, 0), "bar", endP < v.reserve ? "below your reserve" : "", endP < v.reserve),
-          res("Rock bottom", fmt(rb, 0), "bar", `${fmt(rbL, 0)} l for two divers at ${fmt(team, 1)} l/min`),
-          res("Max bottom time", fmt(Math.floor(maxBottom), 0), "min", `keeps ${fmt(floor, 0)} bar at the end of the bottom phase`),
-          res("Turn pressure (half of usable)", fmt(Math.ceil(turn / 5) * 5, 0), "bar", "for out-and-back dives"),
+          res("Gas needed", fmt(g.litres, 0), "l", `${fmt(g.bar, 0)} bar from this cylinder`),
+          res("Pressure on surfacing", fmt(g.endP, 0), "bar", g.endP < v.reserve ? "below your reserve" : "", g.endP < v.reserve),
+          res("Rock bottom", fmt(g.rb, 0), "bar", `${fmt(g.rbL, 0)} l for two divers at ${fmt(g.team, 1)} l/min`),
+          res("Max bottom time", fmt(Math.floor(g.maxBottom), 0), "min", `keeps ${fmt(g.floor, 0)} bar at the end of the bottom phase`),
+          res("Turn pressure", fmt(g.turn, 0), "bar", "half of usable gas, for out-and-back dives"),
         ].join("");
       },
     },
     {
-      id: "airtime", title: "Air time remaining",
+      id: "airtime", title: "Air time", long: "Air time remaining",
       desc: "How long the gas lasts at a given depth before you reach your reserve (ascent not included).",
       fields: [
         { id: "cyl", label: "Cylinder (l)", value: 12, min: 1, max: 30, step: 0.5 },
@@ -746,7 +830,7 @@
       },
     },
     {
-      id: "sac", title: "SAC from a dive",
+      id: "sac", title: "SAC", long: "SAC from a dive",
       desc: "Surface air consumption from cylinder pressures, time and average depth.",
       fields: [
         { id: "cyl", label: "Cylinder (l)", value: 12, min: 1, max: 30, step: 0.5 },
@@ -761,112 +845,327 @@
       },
     },
   ];
-  // ------------------------------------------------------------ weighting
-  // Rule-of-thumb weighting for salt water: share of body weight plus fixed extras.
-  const SUITS = {
-    "Swimsuit / none": { pct: 0, add: 0, thick: 0, say: "no exposure suit adds almost no buoyancy" },
-    "Skin / rash guard": { pct: 0.02, add: 0, thick: 0, say: "a skin suit adds very little buoyancy" },
-    "3 mm shorty": { pct: 0.04, add: 0, thick: 3, say: "a 3 mm shorty traps a little gas in its neoprene" },
-    "3 mm full suit": { pct: 0.06, add: 0, thick: 3, say: "a 3 mm full suit adds about 6% of body weight in buoyancy" },
-    "5 mm full suit": { pct: 0.08, add: 0, thick: 5, say: "a 5 mm full suit adds about 8% of body weight in buoyancy" },
-    "7 mm full suit": { pct: 0.1, add: 0, thick: 7, say: "a 7 mm full suit adds about 10% of body weight in buoyancy" },
-    "7 mm + hood, gloves, boots": { pct: 0.1, add: 1.5, thick: 7, say: "a 7 mm suit adds about 10% of body weight, and hood, gloves and boots add roughly 1.5 kg more" },
-    "Drysuit, shell + undersuit": { pct: 0.1, add: 3, thick: 99, say: "a shell drysuit with undergarments needs about 10% of body weight plus around 3 kg for the trapped air" },
-    "Drysuit, neoprene": { pct: 0.12, add: 4, thick: 99, say: "a neoprene drysuit needs about 12% of body weight plus around 4 kg" },
-  };
-  const TANKS = {
-    "Steel 12 l": { add: -1, say: "a steel 12 l tank stays negative when nearly empty, so you need about 1 kg less" },
-    "Steel 15 l": { add: -2, say: "a steel 15 l tank stays clearly negative, so you need about 2 kg less" },
-    "Steel 10 l": { add: -0.5, say: "a steel 10 l tank is slightly negative when nearly empty, saving about 0.5 kg" },
-    "Aluminium 11.1 l (AL80)": { add: 2, say: "an aluminium 11 l tank turns about 2 kg buoyant when nearly empty, so you add that" },
-    "Aluminium 7 l": { add: 1, say: "a small aluminium tank turns about 1 kg buoyant when nearly empty" },
-  };
-  const suitThickness = (txt) => {
-    if (!txt) return null;
-    if (/dry/i.test(txt)) return 99;
-    if (/skin|lycra/i.test(txt)) return 0;
-    const m = txt.match(/(\d+(?:\.\d+)?)\s*mm/i);
-    return m ? Math.round(+m[1]) : null;
-  };
-  const WEIGHT_CALC = {
-    id: "weight", title: "Weight check",
-    desc: "A starting point for how much lead to carry, from your body weight, suit, tank and the water type above. Confirm it with a buoyancy check at the surface with about 50 bar left.",
-    fields: [
-      { id: "body", label: "Your weight (kg)", value: 75, min: 30, max: 200, step: 1 },
-      { id: "suit", label: "Suit", type: "select", value: "5 mm full suit", options: Object.keys(SUITS) },
-      { id: "tank", label: "Tank", type: "select", value: "Aluminium 11.1 l (AL80)", options: Object.keys(TANKS) },
-    ],
-    run(v, e) {
-      const suit = SUITS[v.suit] || SUITS["5 mm full suit"], tank = TANKS[v.tank] || TANKS["Steel 12 l"];
-      const base = v.body * suit.pct + suit.add;
-      const fresh = e.salt ? 0 : -0.025 * v.body;
-      const kg = Math.max(0, Math.round((base + tank.add + fresh) * 2) / 2);
-      const why = `In ${e.salt ? "salt" : "fresh"} water at ${fmt(v.body, 0)} kg, ${suit.say} (${fmt(base, 1)} kg)` +
-        `${e.salt ? "" : `; fresh water is less buoyant, so about ${fmt(-fresh, 1)} kg comes off`}; ${tank.say}.`;
-      // compare with what the logbook says for a similar suit and water
-      const t = suit.thick;
-      const similar = DIVES.filter((d) => d.weight != null && suitThickness(d.suit) === t && (d.salt !== false) === e.salt);
-      const ws = similar.map((d) => d.weight);
-      const logLine = ws.length
-        ? `Your log: ${ws.length} dive${ws.length > 1 ? "s" : ""} in a similar suit in ${e.salt ? "salt" : "fresh"} water used ${fmt(Math.min(...ws), 1)}${Math.max(...ws) !== Math.min(...ws) ? `–${fmt(Math.max(...ws), 1)}` : ""} kg (${[...new Set(similar.map((d) => d.suit))].map(esc).join("; ")}).`
-        : "No logged dives with a similar suit and water type to compare.";
-      return res("Suggested weight", fmt(kg, 1), "kg", "starting point, then check at the surface") +
-        `<p class="why" style="grid-column:1/-1">${esc(why)}</p><p class="muted small" style="grid-column:1/-1;margin:0">${logLine}</p>`;
-    },
-  };
-  CALCS.splice(1, 0, WEIGHT_CALC);
 
-  function res(label, value, unit, note = "", warn = false) {
-    return `<div class="res${warn ? " warn" : ""}"><div class="v">${value}${unit ? `<small>${unit}</small>` : ""}</div><div class="l">${label}</div>${note ? `<div class="${warn ? "note" : "l"}">${esc(note)}</div>` : ""}</div>`;
+  // ---- checklists
+  const CHECKLISTS = [
+    { id: "buddy", title: "Buddy check (BWRAF)", items: [
+      "B · BCD inflates and deflates, all dumps work",
+      "W · Weights on, secure and quick-release clear",
+      "R · Releases: all buckles, straps and cylinder band tight",
+      "A · Air on fully; 3 breaths with gauge steady; alternate source works",
+      "F · Final OK: mask, fins, computer on, SMB, signals agreed",
+    ] },
+    { id: "brief", title: "Dive briefing with your buddy", items: [
+      "Max depth and bottom time agreed",
+      "Turn pressure and reserve agreed",
+      "Route, entry and exit points",
+      "Hand signals, including low-air and out-of-air",
+      "Lost-buddy procedure (search 1 minute, then surface)",
+      "Emergency plan: oxygen, first aid, nearest chamber",
+    ] },
+    { id: "before", title: "Before leaving for the dive", items: [
+      "Dive computer charged / battery checked",
+      "Certification card and insurance details",
+      "Medical fitness (no cold or congestion)",
+      "Weather, sea state and tides checked",
+      "No flying or altitude planned too soon after diving",
+      "Someone ashore knows your plan",
+    ] },
+    { id: "after", title: "After the dive", items: [
+      "Log the dive: weight used, suit, notes",
+      "Download the dive computer",
+      "Rinse gear in fresh water, dry out of the sun",
+      "Note anything to fix or service",
+    ] },
+  ];
+  const PACKING_DEFAULT = ["Mask (and spare strap)", "Fins and booties", "Wetsuit / exposure protection", "Dive computer and charger", "SMB and reel", "Torch", "Defog", "Dry bag", "Towel / poncho", "Reef-safe sunscreen", "Seasickness tablets", "Certification cards", "Insurance documents", "Save-a-dive kit (o-rings, zip ties)"];
+
+  function checklistsPanel() {
+    const state = store.get("checklists", {});
+    const packing = store.get("packingItems", PACKING_DEFAULT);
+    const list = (id, title, items, editable) => {
+      const done = state[id] || {};
+      const n = items.filter((t) => done[t]).length;
+      return `<div class="card cl" data-list="${id}"><div class="cl-head"><h3>${esc(title)}</h3><span class="muted small">${n} / ${items.length}</span><button class="link-btn" data-reset="${id}">Reset</button></div>
+        <ul class="plain">${items.map((t) => `<li><label><input type="checkbox" data-item="${esc(t)}"${done[t] ? " checked" : ""}><span>${esc(t)}</span></label>${editable ? `<button class="link-btn rm" data-rm="${esc(t)}" aria-label="Remove ${esc(t)}">remove</button>` : ""}</li>`).join("")}</ul>
+        ${editable ? `<form class="cl-add"><input placeholder="Add an item" aria-label="Add an item"><button class="chip" type="submit">Add</button></form>` : ""}</div>`;
+    };
+    return {
+      html: `<div class="cl-grid">${CHECKLISTS.map((c) => list(c.id, c.title, c.items, false)).join("")}${list("packing", "Trip packing list", packing, true)}</div>`,
+      bind(root, rerender) {
+        root.addEventListener("change", (e) => {
+          const cb = e.target.closest("input[type=checkbox]"); if (!cb) return;
+          const id = cb.closest("[data-list]").dataset.list, st = store.get("checklists", {});
+          (st[id] = st[id] || {})[cb.dataset.item] = cb.checked; store.set("checklists", st); rerender();
+        });
+        root.addEventListener("click", (e) => {
+          const r = e.target.closest("[data-reset]");
+          if (r) { const st = store.get("checklists", {}); delete st[r.dataset.reset]; store.set("checklists", st); rerender(); }
+          const rm = e.target.closest("[data-rm]");
+          if (rm) { store.set("packingItems", store.get("packingItems", PACKING_DEFAULT).filter((t) => t !== rm.dataset.rm)); rerender(); }
+        });
+        root.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const v = e.target.querySelector("input").value.trim();
+          if (v) { const items = store.get("packingItems", PACKING_DEFAULT); if (!items.includes(v)) items.push(v); store.set("packingItems", items); rerender(); }
+        });
+      },
+    };
   }
 
-  function viewTools() {
+  // ---- shared input handling for calculators and the planner
+  const envFields = (env) => `
+    <label>Water<select data-env="water"><option value="salt"${env.water === "salt" ? " selected" : ""}>Salt</option><option value="fresh"${env.water === "fresh" ? " selected" : ""}>Fresh</option></select></label>
+    <label title="Lower it for altitude dives (about 0.9 bar at 1000 m)">Surface pressure (bar)<input type="number" data-env="psurf" step="0.001" min="0.6" max="1.1" value="${env.psurf}"></label>`;
+  const fieldHtml = (f, val) => `<label data-f="${f.id}"${f.hint ? ` title="${esc(f.hint)}"` : ""}>${esc(f.label)}${f.type === "select"
+    ? `<select data-id="${f.id}">${f.options.map((o) => `<option${String(val) === o ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`
+    : f.type === "text" ? `<input type="text" data-id="${f.id}" value="${esc(val)}"${f.list ? ` list="${f.list}"` : ""}>`
+    : f.type === "date" ? `<input type="date" data-id="${f.id}" value="${esc(val)}">`
+    : `<input type="number" data-id="${f.id}" value="${val}" min="${f.min}" max="${f.max}" step="${f.step}">`}</label>`;
+  function readFields(root, fields) {
+    const v = {};
+    root.querySelectorAll("[data-id]").forEach((el) => {
+      const f = fields.find((x) => x.id === el.dataset.id);
+      if (!f) return;
+      v[f.id] = f.type === "select" ? (isNaN(+el.value) ? el.value : +el.value) : f.type === "text" || f.type === "date" ? el.value : parseFloat(el.value);
+    });
+    fields.forEach((f) => { const l = root.querySelector(`[data-f="${f.id}"]`); if (l) l.hidden = f.showIf ? !f.showIf(v) : false; });
+    v._ok = fields.every((f) => f.type === "select" || f.type === "text" || f.type === "date" || (f.showIf && !f.showIf(v)) || Number.isFinite(v[f.id]));
+    return v;
+  }
+  const readEnv = (root) => {
+    const env = { water: root.querySelector('[data-env="water"]').value, psurf: parseFloat(root.querySelector('[data-env="psurf"]').value) || 1.013 };
+    const all = store.get("calcInputs", {}); all._env = env; store.set("calcInputs", all);
+    return makeEnv(env.water === "salt", env.psurf);
+  };
+
+  function viewTools(sub) {
     const saved = store.get("calcInputs", {});
     const env = Object.assign({ water: "salt", psurf: 1.013 }, saved._env || {});
+    const tabs = CALCS.map((c) => ({ id: c.id, title: c.title })).concat([{ id: "checklists", title: "Checklists" }]);
+    const cur = tabs.find((t) => t.id === sub) ? sub : store.get("toolTab", "nitrox");
+    store.set("toolTab", cur);
     app.innerHTML = `
-      <div class="chart-head"><h2 style="font-size:22px">Dive calculators</h2><span class="muted small">Values are kept in this browser. For training and planning practice only; always follow your training, tables and dive computer.</span></div>
-      <div class="envbar card">
-        <label>Water<select id="env-water"><option value="salt"${env.water === "salt" ? " selected" : ""}>Salt (1030 kg/m³)</option><option value="fresh"${env.water === "fresh" ? " selected" : ""}>Fresh (1000 kg/m³)</option></select></label>
-        <label>Surface pressure (bar)<input id="env-psurf" type="number" step="0.001" min="0.6" max="1.1" value="${env.psurf}"></label>
-        <span class="muted small">Lower the surface pressure for altitude dives (about 0.9 bar at 1000 m).</span>
-      </div>
-      <div class="grid g2">${CALCS.map((c) => {
-        const vals = Object.assign({}, ...c.fields.map((f) => ({ [f.id]: f.value })), saved[c.id] || {});
-        return `<div class="card calc" id="calc-${c.id}"><h2>${esc(c.title)}</h2><p class="muted small desc">${esc(c.desc)}</p>
-          <div class="fields">${c.fields.map((f) => `<label data-f="${f.id}"${f.hint ? ` title="${esc(f.hint)}"` : ""}>${esc(f.label)}${f.type === "select"
-            ? `<select data-id="${f.id}">${f.options.map((o) => `<option${String(vals[f.id]) === o ? " selected" : ""}>${o}</option>`).join("")}</select>`
-            : `<input type="number" data-id="${f.id}" value="${vals[f.id]}" min="${f.min}" max="${f.max}" step="${f.step}">`}</label>`).join("")}</div>
-          <div class="results"></div></div>`;
-      }).join("")}</div>`;
+      <div class="chart-head"><h1 class="page-title">Calculators</h1><span class="muted small">A first reference for dive prep. Always follow your training, your dive computer and the dive centre's briefing.</span></div>
+      <div class="tools">
+        <nav class="tool-nav" aria-label="Calculators">${tabs.map((t) => `<a href="#/tools/${t.id}" class="${t.id === cur ? "on" : ""}">${esc(t.title)}</a>`).join("")}</nav>
+        <div class="tool-panel" id="panel"></div>
+      </div>`;
+    const panel = app.querySelector("#panel");
+    if (cur === "checklists") {
+      const draw = () => { const c = checklistsPanel(); panel.innerHTML = `<div class="card tool-intro"><h2>Checklists</h2><p class="muted small desc">Tick items off as you go; ticks are kept in this browser until you reset them. Add your own items to the packing list.</p></div>${c.html}`; };
+      draw();
+      checklistsPanel().bind(panel, draw);
+      return;
+    }
+    const c = CALCS.find((x) => x.id === cur);
+    const vals = Object.assign({}, ...c.fields.map((f) => ({ [f.id]: f.value })), saved[c.id] || {});
+    panel.innerHTML = `<div class="card calc">
+        <h2>${esc(c.long)}</h2><p class="muted small desc">${esc(c.desc)}</p>
+        <div class="calc-body">
+          <div class="fields">${c.fields.map((f) => fieldHtml(f, vals[f.id])).join("")}<div class="env">${envFields(env)}</div></div>
+          <div class="results"></div>
+        </div></div>`;
+    const run = () => {
+      const v = readFields(panel, c.fields);
+      const e = readEnv(panel);
+      panel.querySelector(".results").innerHTML = v._ok ? c.run(v, e) : `<p class="empty">Enter all values.</p>`;
+      const all = store.get("calcInputs", {}); delete v._ok; all[c.id] = v; store.set("calcInputs", all);
+    };
+    panel.addEventListener("input", run);
+    panel.addEventListener("change", run);
+    run();
+  }
 
-    const readEnv = () => {
-      const salt = app.querySelector("#env-water").value === "salt";
-      const psurf = parseFloat(app.querySelector("#env-psurf").value) || 1.013;
-      const barPerM = ((salt ? 1030 : 1000) * CALC.G) / 1e5;
-      return { salt, psurf, barPerM, pamb: (d) => psurf + d * barPerM };
+  // ------------------------------------------------------------ dive plan sheet
+  const PLAN_FIELDS = [
+    { id: "site", label: "Site", type: "text", value: "", list: "site-list" },
+    { id: "date", label: "Date", type: "date", value: new Date().toISOString().slice(0, 10) },
+    { id: "buddy", label: "Buddy", type: "text", value: "" },
+    { id: "depth", label: "Planned max depth (m)", value: 18, min: 1, max: 40, step: 1 },
+    { id: "time", label: "Bottom time (min)", value: 40, min: 1, max: 200, step: 1 },
+    { id: "o2", label: "O₂ in mix (%)", value: 21, min: 21, max: 40, step: 1 },
+    { id: "cyl", label: "Cylinder (l)", value: 12, min: 1, max: 30, step: 0.5 },
+    { id: "start", label: "Start pressure (bar)", value: 200, min: 50, max: 300, step: 5 },
+    { id: "reserve", label: "Reserve (bar)", value: 50, min: 0, max: 100, step: 5 },
+    { id: "sac", label: "Your SAC (l/min)", value: loggedSac, min: 5, max: 50, step: 0.5 },
+    { id: "body", label: "Your weight (kg)", value: 75, min: 30, max: 200, step: 1 },
+    { id: "suit", label: "Suit", type: "select", value: "5 mm full suit", options: Object.keys(SUITS) },
+    { id: "tank", label: "Tank", type: "select", value: "Aluminium 11.1 l (AL80)", options: Object.keys(TANKS) },
+    { id: "gf", label: "GF high (%)", value: GFH, min: 50, max: 100, step: 5 },
+    { id: "rep", label: "Dived earlier today", type: "select", value: "no", options: ["no", "yes"] },
+    { id: "pdepth", label: "Earlier dive depth (m)", value: 18, min: 0, max: 60, step: 1, showIf: (v) => v.rep === "yes" },
+    { id: "ptime", label: "Earlier dive time (min)", value: 45, min: 0, max: 200, step: 1, showIf: (v) => v.rep === "yes" },
+    { id: "si", label: "Surface interval (min)", value: 60, min: 0, max: 1440, step: 5, showIf: (v) => v.rep === "yes" },
+  ];
+
+  function siteHistory(name) {
+    const q = (name || "").trim().toLowerCase();
+    if (!q) return null;
+    const ds = DIVES.filter((d) => (d.site || "").toLowerCase() === q);
+    if (!ds.length) return null;
+    const avg = (f) => { const v = ds.map(f).filter((x) => x != null); return v.length ? sum(v) / v.length : null; };
+    return {
+      ds, last: ds[ds.length - 1], maxDepth: Math.max(...ds.map((d) => d.maxDepth || 0)),
+      vis: avg((d) => d.visibility), cur: avg((d) => d.current), water: avg((d) => d.water),
+      weights: [...new Set(ds.filter((d) => d.weight != null).map((d) => `${fmt(d.weight, 1)} kg${d.suit ? " (" + d.suit + ")" : ""}`))],
+      salt: ds.every((d) => d.salt !== false),
     };
-    const runCalc = (c) => {
-      const card = app.querySelector(`#calc-${c.id}`);
-      const v = {};
-      card.querySelectorAll("[data-id]").forEach((el) => {
-        const f = c.fields.find((x) => x.id === el.dataset.id);
-        v[f.id] = f.type === "select" ? (isNaN(+el.value) ? el.value : +el.value) : parseFloat(el.value);
+  }
+
+  function viewPlan() {
+    const saved = Object.assign({}, ...PLAN_FIELDS.map((f) => ({ [f.id]: f.value })), store.get("plan", {}));
+    const env0 = Object.assign({ water: "salt", psurf: 1.013 }, (store.get("calcInputs", {})._env) || {});
+    const siteNames = [...new Set(DIVES.map((d) => d.site).filter(Boolean))].sort();
+    app.innerHTML = `
+      <div class="chart-head no-print"><h1 class="page-title">Dive plan</h1><span class="muted small">Fill in the plan, then print it or keep it on your phone. Inputs are kept in this browser.</span></div>
+      <div class="plan">
+        <div class="card plan-form no-print">
+          <div class="fields">${PLAN_FIELDS.map((f) => fieldHtml(f, saved[f.id])).join("")}<div class="env">${envFields(env0)}</div></div>
+          <label class="notes-field">Notes for the sheet (entry, hazards, emergency contacts)<textarea data-notes rows="3">${esc(store.get("planNotes", ""))}</textarea></label>
+          <div class="plan-actions"><button class="chip" aria-pressed="true" id="print">Print / save as PDF</button></div>
+          <datalist id="site-list">${siteNames.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
+        </div>
+        <div class="card sheet" id="sheet"></div>
+      </div>`;
+    const form = app.querySelector(".plan-form"), sheet = app.querySelector("#sheet");
+    let lastSite = saved.site;
+    const run = () => {
+      const v = readFields(form, PLAN_FIELDS);
+      const hist = siteHistory(v.site);
+      if (hist && v.site !== lastSite) { // new site picked: default the water type to what you logged there
+        form.querySelector('[data-env="water"]').value = hist.salt ? "salt" : "fresh";
+      }
+      lastSite = v.site;
+      const e = readEnv(form);
+      const notes = form.querySelector("[data-notes]").value;
+      store.set("planNotes", notes);
+      const ok = v._ok; delete v._ok; store.set("plan", v);
+      if (!ok) { sheet.innerHTML = `<p class="empty">Enter all values.</p>`; return; }
+      const prev = v.rep === "yes" ? { depth: v.pdepth, time: v.ptime, fO2: 0.21, si: v.si } : null;
+      const ndl = CALC.planNdl({ depth: v.depth, fO2: v.o2 / 100, gf: v.gf / 100, salt: e.salt, psurf: e.psurf, prev });
+      const nx = nitroxPlan(v.o2, 1.4, v.depth, v.time, e);
+      const g = gasPlan({ ...v, stress: 1.5 }, e);
+      const w = weightPlan(v.body, v.suit, v.tank, e);
+      const overNdl = ndl.ndl !== Infinity && v.time > ndl.ndl;
+      const overMod = v.depth > nx.mod + 0.05;
+      const lowGas = g.endP < v.reserve;
+      const row = (k, val, warn) => `<tr${warn ? ' class="warn"' : ""}><th>${k}</th><td>${val}</td></tr>`;
+      sheet.innerHTML = `
+        <div class="sheet-head"><div><div class="muted small">Dive plan</div><h2>${esc(v.site || "Dive site")}</h2>
+          <div class="muted">${v.date ? dateStr(v.date) : ""}${v.buddy ? " · buddy " + esc(v.buddy) : ""} · ${e.salt ? "salt" : "fresh"} water</div></div></div>
+        ${overNdl || overMod || lowGas ? `<div class="alert">${[overNdl && "Bottom time is longer than the no-deco limit.", overMod && "Depth is past the MOD of this mix at 1.4 bar.", lowGas && "You would surface below your reserve."].filter(Boolean).map(esc).join(" ")}</div>` : ""}
+        <div class="sheet-grid">
+          <table class="plan-t"><caption>Profile</caption>
+            ${row("Max depth", `${fmt(v.depth, 0)} m`)}
+            ${row("Bottom time", `${fmt(v.time, 0)} min`, overNdl)}
+            ${row(`No-deco limit (GF ${fmt(v.gf, 0)}%)`, `${ndlText(ndl.ndl)}${ndl.ndl !== Infinity && ndl.ndl > 0 ? " min" : ""}${prev ? " (after earlier dive)" : ""}`, overNdl)}
+            ${row("Ascent", "max 9–10 m/min")}
+            ${row("Safety stop", "3 min at 5 m")}
+          </table>
+          <table class="plan-t"><caption>Gas</caption>
+            ${row("Mix", v.o2 === 21 ? "Air" : `EAN${fmt(v.o2, 0)}`)}
+            ${row("MOD (1.4 / 1.6 bar)", `${fmt(nx.mod, 1)} / ${fmt(nx.mod16, 1)} m`, overMod)}
+            ${row("Cylinder", `${fmt(v.cyl, 1)} l at ${fmt(v.start, 0)} bar`)}
+            ${row("Gas needed", `${fmt(g.litres, 0)} l (${fmt(g.bar, 0)} bar)`)}
+            ${row("Expected on surfacing", `${fmt(g.endP, 0)} bar`, lowGas)}
+            ${row("Turn pressure", `${fmt(g.turn, 0)} bar`)}
+            ${row("Rock bottom", `${fmt(g.rb, 0)} bar`)}
+          </table>
+          <table class="plan-t"><caption>Weight</caption>
+            ${row("Suggested", `${fmt(w.kg, 1)} kg`)}
+            ${row("Suit / tank", `${esc(v.suit)} · ${esc(v.tank)}`)}
+            <tr><td colspan="2" class="small muted">${esc(w.why)} ${esc(w.log)}</td></tr>
+          </table>
+          <table class="plan-t"><caption>From your log${hist ? "" : ""}</caption>
+            ${hist ? row("Dived here", `${hist.ds.length} time${hist.ds.length > 1 ? "s" : ""}, last ${dateStr(hist.last.date)}`) +
+              row("Your max depth here", `${fmt(hist.maxDepth, 1)} m`) +
+              row("Water temperature", hist.water != null ? `${fmt(hist.water, 0)} °C` : "–") +
+              row("Visibility / current", `${hist.vis != null ? fmt(hist.vis, 1) : "–"} / ${hist.cur != null ? fmt(hist.cur, 1) : "–"} of 5`) +
+              row("Weight you used", hist.weights.length ? esc(hist.weights.join(", ")) : "–")
+              : `<tr><td colspan="2" class="muted small">No logged dives at this site yet.</td></tr>`}
+          </table>
+        </div>
+        <table class="plan-t wide"><caption>Agree with your buddy</caption>
+          <tr><td>Turn at <b>${fmt(g.turn, 0)} bar</b> or <b>${fmt(Math.min(v.time, ndl.ndl === Infinity ? v.time : Math.floor(ndl.ndl)), 0)} min</b>, whichever comes first; start the ascent with at least <b>${fmt(Math.max(g.rb, v.reserve), 0)} bar</b>.</td></tr>
+          <tr><td>Buddy check: BCD · Weights · Releases · Air · Final OK. Lost buddy: search 1 minute, then surface.</td></tr>
+        </table>
+        ${notes.trim() ? `<div class="sheet-notes"><b>Notes</b><p>${esc(notes)}</p></div>` : ""}
+        <p class="muted small">Square-profile estimate (descent 18 m/min, ascent 9 m/min) with Bühlmann ZHL-16C. A first reference only: follow your dive computer and the dive centre's briefing.</p>`;
+    };
+    form.addEventListener("input", run);
+    form.addEventListener("change", run);
+    app.querySelector("#print").addEventListener("click", () => window.print());
+    run();
+  }
+
+  // ------------------------------------------------------------ safety checks
+  const ICONS = {
+    good: '<path d="M4 8.5l2.5 2.5L12 5.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    warn: '<path d="M8 4v5" stroke="#1a1a1a" stroke-width="2" stroke-linecap="round"/><circle cx="8" cy="11.8" r="1.1" fill="#1a1a1a"/>',
+    bad: '<path d="M5.2 5.2l5.6 5.6M10.8 5.2l-5.6 5.6" stroke="#fff" stroke-width="2" stroke-linecap="round"/>',
+    na: '<path d="M5 8h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  };
+  const STATUS_LABEL = { good: "OK", warn: "Check", bad: "Missed", na: "n/a" };
+  const icon = (st) => `<svg class="sti st-${st}" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8"/>${ICONS[st]}</svg>`;
+
+  function safetyChecks(d) {
+    const k = d.calc, est = d.manual, c = d.cylinder || {};
+    const naEst = (key, label) => ({ key, label, status: "na", value: "–", detail: "profile entered by hand" });
+    const out = [];
+    if (est) out.push(naEst("stop", "Safety stop"));
+    else {
+      const m = k.safetyStopMin, req = d.maxDepth >= 10;
+      out.push({ key: "stop", label: "Safety stop", value: `${fmt(m, 1)} min`,
+        status: m >= 3 ? "good" : !req ? "na" : m >= 1 ? "warn" : "bad",
+        detail: req ? "3 min at 3–6 m after a dive past 10 m" : "optional on dives shallower than 10 m" });
+    }
+    if (est) out.push(naEst("ascent", "Ascent rate"));
+    else out.push({ key: "ascent", label: "Ascent rate", value: `${fmt(k.maxAscent, 1)} m/min`,
+      status: k.maxAscent <= 10 ? "good" : k.maxAscent <= 12 ? "warn" : "bad", detail: "fastest 1-minute ascent; aim for 10 m/min or slower" });
+    const end = c.end;
+    out.push(end == null ? { key: "reserve", label: "Gas reserve", status: "na", value: "–", detail: "end pressure not logged" }
+      : { key: "reserve", label: "Gas reserve", value: `${fmt(end, 0)} bar`, status: end >= 50 ? "good" : end >= 30 ? "warn" : "bad", detail: "surface with 50 bar or more" });
+    if (est) out.push(naEst("ndl", "No-deco margin"));
+    else out.push({ key: "ndl", label: "No-deco margin", value: ndlStr(k.minNdl),
+      status: k.minNdl >= 5 ? "good" : k.minNdl > 0 ? "warn" : "bad", detail: `lowest NDL during the dive (GF ${GFH}%); keep 5 min or more in hand` });
+    if (est) out.push(naEst("gf", "Surfacing GF"));
+    else out.push({ key: "gf", label: "Surfacing GF", value: `${fmt(k.endGF, 0)} %`,
+      status: k.endGF < 70 ? "good" : k.endGF <= GFH ? "warn" : "bad", detail: `decompression stress on surfacing; under 70% is relaxed, over ${GFH}% is past the limit` });
+    out.push({ key: "ppo2", label: "ppO₂", value: `${fmtF(k.maxPpO2, 2)} bar`,
+      status: k.maxPpO2 <= 1.4 ? "good" : k.maxPpO2 <= 1.6 ? "warn" : "bad", detail: "maximum oxygen partial pressure; 1.4 bar working limit" });
+    return out;
+  }
+  const checkSummary = (cs) => { const app_ = cs.filter((c) => c.status !== "na"); return { ok: app_.filter((c) => c.status === "good").length, n: app_.length, worst: ["bad", "warn", "good"].find((s) => app_.some((c) => c.status === s)) || "na" }; };
+
+  function checksCard(d) {
+    const cs = safetyChecks(d), s = checkSummary(cs);
+    return `<div class="card section"><div class="chart-head"><h2>Safety checks</h2><span class="muted small">${s.ok} of ${s.n} OK${d.manual ? " · profile entered by hand, so most checks do not apply" : ""}</span></div>
+      <div class="checks">${cs.map((c) => `<div class="check" title="${esc(c.detail)}">${icon(c.status)}<div><div class="ck-l">${esc(c.label)} <span class="ck-s">${STATUS_LABEL[c.status]}</span></div><div class="ck-v">${esc(c.value)}</div><div class="ck-d">${esc(c.detail)}</div></div></div>`).join("")}</div></div>`;
+  }
+
+  function checksMatrix() {
+    const rows = safetyChecks(DIVES[0]).map((c) => ({ key: c.key, label: c.label }));
+    const all = DIVES.map(safetyChecks);
+    const LW = 130, cw = Math.max(12, Math.min(22, 760 / DIVES.length)), ch = 22, Wd = LW + cw * DIVES.length + 70, Hd = rows.length * ch + 24;
+    let g = "";
+    rows.forEach((r, ri) => {
+      const y = ri * ch;
+      const vals = all.map((cs) => cs.find((c) => c.key === r.key));
+      const app_ = vals.filter((v) => v.status !== "na");
+      g += `<text x="${LW - 8}" y="${y + ch / 2 + 4}" text-anchor="end">${esc(r.label)}</text>`;
+      vals.forEach((v, i) => {
+        const d = DIVES[i];
+        g += `<rect class="cell st-${v.status}" x="${LW + i * cw + 1}" y="${y + 2}" width="${cw - 2}" height="${ch - 4}" rx="3" data-href="#/dive/${d.id}" data-tip="<b>#${d.n} ${esc(d.site || "")}</b><br>${esc(r.label)}: <b>${STATUS_LABEL[v.status]}</b> · ${esc(v.value)}"/>`;
       });
-      c.fields.forEach((f) => { card.querySelector(`[data-f="${f.id}"]`).hidden = f.showIf ? !f.showIf(v) : false; });
-      const bad = c.fields.some((f) => f.type !== "select" && (!(f.showIf ? f.showIf(v) : true) ? false : !Number.isFinite(v[f.id])));
-      card.querySelector(".results").innerHTML = bad ? `<p class="empty">Enter all values.</p>` : c.run(v, readEnv());
-      const all = store.get("calcInputs", {}); all[c.id] = v; store.set("calcInputs", all);
-    };
-    const runAll = () => {
-      const all = store.get("calcInputs", {});
-      all._env = { water: app.querySelector("#env-water").value, psurf: parseFloat(app.querySelector("#env-psurf").value) || 1.013 };
-      store.set("calcInputs", all);
-      CALCS.forEach(runCalc);
-    };
-    CALCS.forEach((c) => app.querySelector(`#calc-${c.id}`).addEventListener("input", () => runCalc(c)));
-    app.querySelector(".envbar").addEventListener("input", runAll);
-    app.querySelector(".envbar").addEventListener("change", runAll);
-    runAll();
+      g += `<text x="${LW + cw * DIVES.length + 8}" y="${y + ch / 2 + 4}">${app_.filter((v) => v.status === "good").length}/${app_.length} OK</text>`;
+    });
+    const step = Math.ceil(DIVES.length / 12);
+    DIVES.forEach((d, i) => { if (i % step === 0) g += `<text x="${LW + i * cw + cw / 2}" y="${Hd - 6}" text-anchor="middle">#${d.n}</text>`; });
+    return `<div class="card section chart"><div class="chart-head"><h2>Safety checks per dive</h2>
+      <div class="legend">${["good", "warn", "bad", "na"].map((s) => `<span>${icon(s)} ${STATUS_LABEL[s]}</span>`).join("")}</div></div>
+      <svg viewBox="0 0 ${Wd} ${Hd}" role="img" aria-label="Safety checks per dive">${g}</svg>
+      <p class="muted small">Grey: not applicable (profile entered by hand, no end pressure logged, or a stop is optional because the dive stayed shallower than 10 m). Click a cell to open the dive.</p></div>`;
   }
 
   // ------------------------------------------------------------ lightbox
@@ -900,7 +1199,8 @@
     document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", (parts[0] || "home") === a.dataset.nav || (parts[0] === "dive" && a.dataset.nav === "log")));
     if (parts[0] === "log") viewLog(params);
     else if (parts[0] === "dive") viewDive(decodeURIComponent(parts[1] || ""));
-    else if (parts[0] === "tools") viewTools();
+    else if (parts[0] === "tools") viewTools(parts[1]);
+    else if (parts[0] === "plan") viewPlan();
     else viewHome();
   }
   addEventListener("hashchange", () => { route(); scrollTo(0, 0); });
