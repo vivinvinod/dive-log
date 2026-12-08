@@ -6871,6 +6871,7 @@
   <sample time='41:27 min' depth='5.0 m' />
   <sample time='42:00 min' depth='0.0 m' />
   </divecomputer>
+  <picture filename='/home/vvinod/Desktop/Misc/temppics/12.jpeg' offset='+536907:39 min'/>
 </dive>
 <dive number='13' rating='5' visibility='5' current='5' sac='12.722 l/min' otu='34' cns='11%' tags='AOWD' divesiteid='91f9dd3b' watersalinity='1030 g/l' date='2025-12-02' time='09:30:12' duration='40:00 min'>
   <divemaster>Alejandro</divemaster>
@@ -6906,6 +6907,7 @@
   <sample time='47:27 min' depth='5.0 m' />
   <sample time='48:00 min' depth='0.0 m' />
   </divecomputer>
+  <picture filename='/home/vvinod/Desktop/Misc/temppics/14.jpeg' offset='+534446:52 min'/>
 </dive>
 </trip>
 <trip date='2026-02-10' time='10:21:23' location='Thailand'>
@@ -7654,6 +7656,7 @@
   <sample time='48:10 min' depth='1.36 m' pressure0='37.56 bar' />
   <sample time='48:20 min' depth='1.32 m' pressure0='37.43 bar' />
   </divecomputer>
+  <picture filename='/home/vvinod/Desktop/Misc/temppics/16.jpeg' offset='+432307:38 min'/>
 </dive>
 <dive number='17' rating='3' visibility='3' current='4' sac='16.766 l/min' otu='21' cns='9%' divesiteid='7d3413cc' watersalinity='1030 g/l' date='2026-02-11' time='11:31:15' duration='47:10 min'>
   <divemaster>Rachel</divemaster>
@@ -7957,6 +7960,7 @@
   <sample time='47:00 min' depth='3.95 m' pressure0='39.93 bar' />
   <sample time='47:10 min' depth='1.81 m' pressure0='39.26 bar' />
   </divecomputer>
+  <picture filename='/home/vvinod/Desktop/Misc/temppics/17.jpeg' offset='+432199:47 min'/>
 </dive>
 <dive number='18' rating='4' visibility='3' current='3' sac='15.405 l/min' otu='21' cns='13%' tags='thailand' divesiteid=' d614179' watersalinity='1030 g/l' date='2026-02-11' time='13:28:38' duration='48:30 min'>
   <divemaster>Rachel</divemaster>
@@ -8262,6 +8266,8 @@
   <sample time='48:20 min' depth='2.45 m' />
   <sample time='48:30 min' depth='1.82 m' pressure0='39.58 bar' />
   </divecomputer>
+  <picture filename='/home/vvinod/Desktop/Misc/temppics/18.jpeg' offset='+432082:49 min'/>
+  <picture filename='/home/vvinod/Desktop/Misc/temppics/18b.jpeg' offset='+432084:00 min'/>
 </dive>
 <dive number='19' rating='4' visibility='4' current='4' sac='14.520 l/min' otu='6' cns='5%' tags='Liveaboard, boat, thailand' divesiteid=' 5bc3797' watersalinity='1030 g/l' date='2026-02-12' time='10:32:41' duration='48:40 min'>
   <divemaster>Oom</divemaster>
@@ -8570,6 +8576,7 @@
   <sample time='48:30 min' depth='2.7 m' pressure0='43.64 bar' />
   <sample time='48:40 min' depth='0.98 m' pressure0='43.48 bar' />
   </divecomputer>
+  <picture filename='/home/vvinod/Desktop/Misc/temppics/19.jpeg' offset='+430820:31 min'/>
 </dive>
 <dive number='20' rating='5' visibility='4' current='1' sac='21.693 l/min' otu='25' cns='10%' divesiteid='f14d6b26' watersalinity='1030 g/l' date='2026-02-12' time='13:26:12' duration='32:30 min'>
   <divemaster>Oom</divemaster>
@@ -8792,6 +8799,7 @@
   <sample time='32:20 min' depth='2.87 m' pressure0='22.08 bar' />
   <sample time='32:30 min' depth='1.6 m' pressure0='21.34 bar' />
   </divecomputer>
+  <picture filename='/home/vvinod/Desktop/Misc/temppics/20.jpeg' offset='+430647:39 min'/>
 </dive>
 <dive number='21' rating='4' visibility='4' current='3' sac='16.249 l/min' otu='29' cns='13%' divesiteid=' 385bfcb' watersalinity='1030 g/l' date='2026-02-12' time='16:16:11' duration='42:40 min'>
   <divemaster>Oom</divemaster>
@@ -9065,6 +9073,7 @@
   <sample time='42:30 min' depth='3.45 m' pressure0='37.17 bar' />
   <sample time='42:40 min' depth='1.94 m' />
   </divecomputer>
+  <picture filename='/home/vvinod/Desktop/Misc/temppics/21.jpeg' offset='+430478:07 min'/>
 </dive>
 <dive number='22' rating='3' visibility='4' current='3' sac='14.789 l/min' otu='16' cns='11%' tags='night' divesiteid='fab79798' watersalinity='1030 g/l' date='2026-02-12' time='19:00:09' duration='33:00 min'>
   <divemaster>Oom</divemaster>
@@ -9283,6 +9292,7 @@
   <sample time='32:50 min' depth='3.26 m' pressure0='103.22 bar' />
   <sample time='33:00 min' depth='1.63 m' pressure0='102.71 bar' />
   </divecomputer>
+  <picture filename='/home/vvinod/Desktop/Misc/temppics/22.jpeg' offset='+430314:34 min'/>
 </dive>
 <dive number='23' rating='4' visibility='4' current='4' sac='15.316 l/min' otu='32' cns='11%' divesiteid='e74acc3f' watersalinity='1030 g/l' date='2026-02-13' time='07:07:47' duration='42:10 min'>
   <divemaster>Oom</divemaster>
@@ -10128,6 +10138,7 @@
   <sample time='41:40 min' depth='5.02 m' pressure0='34.89 bar' />
   <sample time='41:50 min' depth='3.2 m' pressure0='34.87 bar' />
   </divecomputer>
+  <picture filename='/home/vvinod/Desktop/Misc/temppics/25.jpeg' offset='+429240:13 min'/>
 </dive>
 <dive number='26' rating='5' visibility='4' current='2' sac='15.509 l/min' otu='21' cns='13%' divesiteid='9d686a5b' watersalinity='1030 g/l' date='2026-02-13' time='16:11:36' duration='47:40 min'>
   <divemaster>BT</divemaster>
@@ -10729,6 +10740,7 @@
   <sample time='47:40 min' depth='3.08 m' pressure0='51.0 bar' />
   <sample time='47:50 min' depth='2.36 m' pressure0='50.74 bar' />
   </divecomputer>
+  <picture filename='/home/vvinod/Desktop/Misc/temppics/27.jpeg' offset='+428154:22 min'/>
 </dive>
 <dive number='28' rating='5' visibility='5' current='4' sac='14.328 l/min' otu='28' cns='14%' divesiteid='e3330a7b' watersalinity='1030 g/l' date='2026-02-14' time='10:05:17' duration='51:30 min'>
   <divemaster>BT</divemaster>
@@ -11526,7 +11538,7 @@
 </dive>
 </trip>
 <trip date='2026-08-09' time='10:22:49'>
-<dive number='3' rating='4' visibility='3' current='4' sac='15.365 l/min' divesiteid='7e412a12' watersalinity='1030 g/l' date='2026-08-09' time='10:22:49' airpressure='0.001 bar' duration='63:00 min'>
+<dive number='3' rating='4' visibility='3' current='4' sac='15.365 l/min' divesiteid='7e412a12' watersalinity='1030 g/l' date='2026-08-09' time='10:22:49' duration='63:00 min'>
   <buddy>Priyanka Iyer</buddy>
   <cylinder size='12.0 l' workpressure='200.0 bar' description='12L 200 bar' depth='65.378 m' />
   <weightsystem weight='6.0 kg' description='integrated' />
