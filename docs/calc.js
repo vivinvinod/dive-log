@@ -26,6 +26,57 @@ window.DiveCalc = (() => {
     return tissues.map((p, c) => pin + (p - pin) * Math.exp(-K[c] * minutes));
   };
 
+  /** Tissue tensions after moving linearly from depth d0 to d1 over `minutes` (Schreiner equation). */
+  function segment(tis, d0, d1, minutes, fO2, psurf, barPerM) {
+    if (!(minutes > 0)) return tis;
+    const fN2 = 1 - fO2;
+    const pi0 = (psurf + d0 * barPerM - PH2O) * fN2;
+    const R = (((d1 - d0) * barPerM) * fN2) / minutes;
+    return tis.map((p0, c) => pi0 + R * (minutes - 1 / K[c]) - (pi0 - p0 - R / K[c]) * Math.exp(-K[c] * minutes));
+  }
+
+  /** Remaining no-deco time (min) at a constant depth, and the ceiling (m), for a gradient factor. */
+  function ndlCeiling(tis, depth, fO2, gf, psurf, barPerM) {
+    const pin = (psurf + depth * barPerM - PH2O) * (1 - fO2);
+    let ceil = 0, ndl = Infinity;
+    for (let c = 0; c < N; c++) {
+      const tol = (tis[c] - A[c] * gf) / (gf / B[c] + 1 - gf);
+      ceil = Math.max(ceil, (tol - psurf) / barPerM);
+      const allowed = psurf + gf * (A[c] + psurf / B[c] - psurf);
+      if (tis[c] >= allowed) ndl = 0;
+      else if (pin > allowed) ndl = Math.min(ndl, -Math.log((allowed - pin) / (tis[c] - pin)) / K[c]);
+    }
+    return { ndl, ceiling: ceil };
+  }
+
+  /** Surface GF (%) of the leading compartment. */
+  const surfaceGF = (tis, psurf) => Math.max(0, ...tis.map((pt, c) => ((pt - psurf) / (A[c] + psurf / B[c] - psurf)) * 100));
+
+  /**
+   * No-deco limit for a planned dive. Bottom time counts from leaving the surface,
+   * descending at 18 m/min. An optional previous dive (square profile, 9 m/min ascent,
+   * 3-minute stop at 5 m) and surface interval add residual nitrogen.
+   */
+  function planNdl({ depth, fO2 = 0.21, gf = GF_HIGH, salt = true, psurf = 1.01325, prev }) {
+    const barPerM = ((salt ? 1030 : 1000) * G) / 1e5;
+    let tis = saturated(psurf);
+    if (prev && prev.depth > 0 && prev.time > 0) {
+      const f = prev.fO2 || 0.21, desc = prev.depth / 18;
+      tis = segment(tis, 0, prev.depth, desc, f, psurf, barPerM);
+      tis = segment(tis, prev.depth, prev.depth, Math.max(0, prev.time - desc), f, psurf, barPerM);
+      const stop = Math.min(5, prev.depth);
+      tis = segment(tis, prev.depth, stop, (prev.depth - stop) / 9, f, psurf, barPerM);
+      tis = segment(tis, stop, stop, 3, f, psurf, barPerM);
+      tis = segment(tis, stop, 0, stop / 9, f, psurf, barPerM);
+      tis = offgas(tis, prev.si || 0, psurf);
+    }
+    const startGF = surfaceGF(tis, psurf);
+    const desc = depth / 18;
+    tis = segment(tis, 0, depth, desc, fO2, psurf, barPerM);
+    const r = ndlCeiling(tis, depth, fO2, gf, psurf, barPerM);
+    return { ndl: r.ndl === Infinity ? Infinity : r.ndl <= 0 ? 0 : desc + r.ndl, startGF };
+  }
+
   /** Fill long segments (manually entered dives) so charts have enough points. */
   function makeGrid(profile) {
     const out = [];
@@ -72,11 +123,7 @@ window.DiveCalc = (() => {
     pts.forEach((p, i) => {
       if (i > 0) {
         const q = pts[i - 1], dt = (p.t - q.t) / 60;
-        if (dt > 0) {
-          const pi0 = (pamb(q.d) - PH2O) * fN2;
-          const R = ((pamb(p.d) - pamb(q.d)) * fN2) / dt;
-          tis = tis.map((p0, c) => pi0 + R * (dt - 1 / K[c]) - (pi0 - p0 - R / K[c]) * Math.exp(-K[c] * dt));
-        }
+        if (dt > 0) tis = segment(tis, q.d, p.d, dt, fO2, psurf, barPerM);
         area += ((p.d + q.d) / 2) * (p.t - q.t);
       }
       const P = pamb(p.d);
@@ -93,15 +140,7 @@ window.DiveCalc = (() => {
       p.tissueN2 = tis[lead];
 
       // ceiling and no-deco limit at GF_HIGH
-      let ceil = 0, ndl = Infinity;
-      const pin = (P - PH2O) * fN2;
-      for (let c = 0; c < N; c++) {
-        const tol = (tis[c] - A[c] * GF_HIGH) / (GF_HIGH / B[c] + 1 - GF_HIGH);
-        ceil = Math.max(ceil, (tol - psurf) / barPerM);
-        const allowed = psurf + GF_HIGH * (A[c] + psurf / B[c] - psurf);
-        if (tis[c] >= allowed) ndl = 0;
-        else if (pin > allowed) ndl = Math.min(ndl, -Math.log((allowed - pin) / (tis[c] - pin)) / K[c]);
-      }
+      const { ndl, ceiling: ceil } = ndlCeiling(tis, p.d, fO2, GF_HIGH, psurf, barPerM);
       p.ceiling = ceil;
       p.ndl = ndl;
 
@@ -153,5 +192,5 @@ window.DiveCalc = (() => {
     });
   }
 
-  return { analyseAll, GF_HIGH, HALF_TIMES: HT };
+  return { analyseAll, planNdl, GF_HIGH, HALF_TIMES: HT, G };
 })();

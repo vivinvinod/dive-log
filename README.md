@@ -8,7 +8,10 @@ A static website for my scuba diving logbook. It is generated from my
   surface GF, ascent and descent rates, ppO₂/ppN₂, NDL, CNS, temperature, duration,
   surface interval, weight, dives per year and depth distribution.
 - **Logbook**: a table you can search and sort, with filters for year, country, tag and trip.
-- **Dive pages**: a depth profile plus charts you can switch on and off for tank pressure,
+- **Calculators**: nitrox (MOD, best mix, EAD, CNS), weight check (with a short explanation and
+  a comparison with your logged weights), no-deco limits with repetitive dives, gas plan and
+  rock bottom, air time remaining and SAC from a dive.
+- **Dive pages**: a depth profile plus curves you can switch on and off, overlaid on the profile or shown as separate charts, for tank pressure,
   air consumption (SAC), vertical speed, ppO₂, ppN₂, surface GF, a tissue nitrogen
   heatmap, NDL and temperature. All charts share one time axis. Move the pointer along
   any of them to see every value at that moment in one box, including the mean depth up

@@ -69,7 +69,7 @@
 
   function chips(id, defs, state) {
     return `<div class="chips" id="${id}" role="group" aria-label="Show charts">${defs.map((m) =>
-      `<button class="chip" data-key="${m.key}" aria-pressed="${!!state[m.key] && !m.disabled}"${m.disabled ? ` disabled title="${esc(m.disabled)}"` : ""}>${esc(m.short || m.title)}</button>`).join("")}</div>`;
+      `<button class="chip" data-key="${m.key}" aria-pressed="${!!state[m.key] && !m.disabled}"${m.disabled ? ` disabled title="${esc(m.disabled)}"` : ""}>${m.color ? `<i class="swatch" style="background:var(--${m.color})"></i>` : ""}${esc(m.short || m.title)}</button>`).join("")}</div>`;
   }
   function bindChips(id, state, storeKey, onChange) {
     app.querySelectorAll(`#${id} .chip`).forEach((b) => b.addEventListener("click", () => {
@@ -136,7 +136,7 @@
     { key: "maxDescent", title: "Fastest descent (1-min average)", short: "Descent rate", unit: "m/min", get: (d) => d.calc.maxDescent, zero: true },
     { key: "maxPpO2", title: "Max ppO₂", short: "ppO₂", unit: "bar", d: 2, get: (d) => d.calc.maxPpO2, zero: true, ref: { v: 1.4, label: "1.4 bar" } },
     { key: "maxPpN2", title: "Max ppN₂", short: "ppN₂", unit: "bar", d: 2, get: (d) => d.calc.maxPpN2, zero: true },
-    { key: "minNdl", title: `Lowest no-deco limit (GF ${GFH}%)`, short: "NDL", unit: "min", d: 0, get: (d) => ndlCap(d.calc.minNdl), zero: true, fmt: ndlStr },
+    { key: "minNdl", title: `Lowest no-deco limit (GF ${GFH}%)`, short: "NDL", tag: "NDL", unit: "min", d: 0, get: (d) => ndlCap(d.calc.minNdl), zero: true, fmt: ndlStr },
     { key: "cns", title: "CNS oxygen toxicity", short: "CNS", unit: "%", d: 0, get: (d) => d.cns, zero: true },
     { key: "water", title: "Water temperature", short: "Water temp", unit: "°C", get: (d) => d.water },
     { key: "duration", title: "Dive duration", short: "Duration", unit: "min", d: 0, get: (d) => (d.duration || 0) / 60, zero: true },
@@ -325,20 +325,21 @@
   }
 
   // ------------------------------------------------------------ dive page charts
-  const W = 760, L = 50, R = 16;
+  const W = 760, L = 50;
   const SERIES = [
-    { key: "pressure", title: "Tank pressure", unit: "bar", color: "c3", d: 0, get: (p) => p.pressure },
-    { key: "sac", title: "Air consumption (SAC, 2-min average)", short: "Air consumption", unit: "l/min", color: "c6", get: (p) => p.sac, zero: true },
-    { key: "vs", title: "Vertical speed (up = ascent, down = descent)", short: "Ascent / descent", unit: "m/min", color: "c7", get: (p) => p.vs, ref: [{ v: 10, label: "10 m/min" }], signed: true },
-    { key: "ppO2", title: "ppO₂", unit: "bar", color: "c5", d: 2, get: (p) => p.ppO2, zero: true, ref: [{ v: 1.4, label: "1.4 bar" }] },
-    { key: "ppN2", title: "ppN₂", unit: "bar", color: "c1", d: 2, get: (p) => p.ppN2, zero: true },
-    { key: "gf", title: "Surface GF (decompression stress)", short: "Surface GF", unit: "%", color: "c8", d: 0, get: (p) => p.gf, zero: true, ref: [{ v: GFH, label: `GF high ${GFH}%` }] },
+    { key: "pressure", title: "Tank pressure", short: "Tank", tag: "Tank", unit: "bar", color: "c3", d: 0, get: (p) => p.pressure },
+    { key: "sac", title: "Air consumption (SAC, 2-min average)", short: "SAC", tag: "SAC", unit: "l/min", color: "c6", get: (p) => p.sac, zero: true },
+    { key: "vs", title: "Vertical speed (up = ascent, down = descent)", short: "Ascent / descent", tag: "Speed", unit: "m/min", color: "c7", get: (p) => p.vs, ref: [{ v: 10, label: "10 m/min" }], signed: true },
+    { key: "ppO2", title: "ppO₂", tag: "ppO₂", unit: "bar", color: "c5", d: 2, get: (p) => p.ppO2, zero: true, ref: [{ v: 1.4, label: "1.4 bar" }] },
+    { key: "ppN2", title: "ppN₂", tag: "ppN₂", unit: "bar", color: "c4", d: 2, get: (p) => p.ppN2, zero: true },
+    { key: "gf", title: "Surface GF (decompression stress)", short: "Surface GF", tag: "GF", unit: "%", color: "c8", d: 0, get: (p) => p.gf, zero: true, ref: [{ v: GFH, label: `${GFH}%` }] },
+    { key: "ndl", title: `No-deco limit (GF ${GFH}%, capped at 99)`, short: "NDL", tag: "NDL", unit: "min", color: "text-2", d: 0, get: (p) => ndlCap(p.ndl), zero: true },
+    { key: "temp", title: "Water temperature", short: "Temperature", tag: "Temp", unit: "°C", color: "c2", get: (p) => p.temp },
     { key: "tissue", title: "Tissue nitrogen loading", short: "Tissue N₂", heatmap: true },
-    { key: "ndl", title: `No-deco limit (GF ${GFH}%, capped at 99)`, short: "NDL", unit: "min", color: "c3", d: 0, get: (p) => ndlCap(p.ndl), zero: true },
-    { key: "temp", title: "Water temperature", short: "Temperature", unit: "°C", color: "c2", get: (p) => p.temp },
   ];
-  const SERIES_DEFAULT = { pressure: 1, sac: 1, vs: 1, ppO2: 1, gf: 1, tissue: 1 };
+  const SERIES_DEFAULT = { pressure: 1, gf: 1 };
   const seriesState = store.get("diveCharts", SERIES_DEFAULT);
+  let chartMode = store.get("diveChartMode", "overlay");
 
   function pathOf(pts, x, y, get) {
     let s = "", pen = false;
@@ -355,67 +356,41 @@
     for (let t = 0; t <= tEnd; t += step) g += `<text class="taxis" x="${x(t)}" y="${yBase}" text-anchor="middle">${Math.round(t / 60)} min</text>`;
     return g;
   }
-  const cursorEls = (T, Bm) => `<line class="xhair" x1="0" x2="0" y1="${T}" y2="${Bm}" visibility="hidden"/><circle class="hl" r="4.5" visibility="hidden"/>`;
+  const cursorEls = (T, Bm, keys) => `<line class="xhair" x1="0" x2="0" y1="${T}" y2="${Bm}" visibility="hidden"/>` +
+    keys.map((k) => `<circle class="hl" data-k="${k}" r="4.5" visibility="hidden"/>`).join("");
 
-  /** Build every chart of a dive; all share one time axis. */
-  function diveCharts(d, pts) {
-    const tEnd = pts[pts.length - 1].t;
-    const x = (t) => L + ((W - L - R) * t) / tEnd;
-    const charts = [];
-    let html = "";
-
-    { // depth profile
-      const H = 270, T = 12, B = 28;
-      const sc = scale(0, Math.max(...pts.map((p) => p.d)) * 1.05, 4, 1);
-      const y = (v) => T + ((H - T - B) * (v - sc.lo)) / (sc.hi - sc.lo);
-      let g = sc.ticks.map((t) => `<line class="grid-line" x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${fmt(t, 0)} m</text>`).join("");
-      g += timeAxis(tEnd, x, H - 8);
-      const line = pathOf(pts, x, y, (p) => p.d);
-      g += `<path class="area" d="${line}L${x(tEnd)},${y(0)}L${x(0)},${y(0)}Z"/><path class="line" d="${line}"/>`;
-      g += `<path class="line avg" d="${pathOf(pts, x, y, (p) => p.avg)}"/>`;
-      if (d.calc.maxCeiling > 0) g += `<path class="ceiling" d="${pathOf(pts, x, y, (p) => p.ceiling)}L${x(tEnd)},${y(0)}L${x(0)},${y(0)}Z"/>`;
-      let lastLabel = -1e9;
-      (d.events || []).forEach((e) => {
-        g += `<line class="ev" x1="${x(e.t)}" x2="${x(e.t)}" y1="${T}" y2="${H - B}"/>`;
-        if (x(e.t) - lastLabel > 70) { g += `<text x="${x(e.t) + 3}" y="${T + 10}">${esc(e.name)}</text>`; lastLabel = x(e.t); }
-      });
-      const mi = pts.reduce((b, p, i) => (p.d > pts[b].d ? i : b), 0);
-      g += `<text x="${x(pts[mi].t)}" y="${y(pts[mi].d) + 16}" text-anchor="middle" class="strong">${fmt(pts[mi].d)} m</text>`;
-      g += cursorEls(T, H - B);
-      html += `<div class="pchart"><div class="legend"><span><i class="sw c1"></i>Depth</span><span><i class="sw dash"></i>Mean depth so far</span>${d.calc.maxCeiling > 0 ? `<span><i class="sw ceil"></i>Ceiling (GF ${GFH}%)</span>` : ""}</div>
-        <svg class="sync" data-key="depth" viewBox="0 0 ${W} ${H}" role="img" aria-label="Depth profile">${g}</svg></div>`;
-      charts.push({ key: "depth", y, get: (p) => p.d, color: "c1" });
-    }
-
-    SERIES.forEach((s) => {
-      if (!seriesState[s.key] || s.disabled) return;
-      if (s.heatmap) { html += tissueChart(pts, x, tEnd); charts.push({ key: "tissue" }); return; }
-      const H = 130, T = 10, B = 22;
-      const vals = pts.map(s.get).filter((v) => v != null && Number.isFinite(v));
-      if (!vals.length) return;
-      const refs = s.ref || [];
-      let lo = Math.min(...vals), hi = Math.max(...vals);
-      if (s.zero) lo = Math.min(0, lo);
-      if (s.signed) { const a = Math.max(Math.abs(lo), Math.abs(hi), 12); lo = -a; hi = a; }
-      refs.forEach((r) => { if (r.v <= hi * 1.6) hi = Math.max(hi, r.v); });
-      const sc = scale(lo, hi, 3, s.d === 2 ? 0.1 : 1);
-      const y = (v) => T + (H - T - B) * (1 - (v - sc.lo) / (sc.hi - sc.lo));
-      const tf = tickFmt(sc);
-      let g = sc.ticks.map((t) => `<line class="grid-line${t === 0 && s.signed ? " zero" : ""}" x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${tf(t)}</text>`).join("");
-      refs.forEach((r) => { if (r.v >= sc.lo && r.v <= sc.hi) g += `<line class="ref" x1="${L}" x2="${W - R}" y1="${y(r.v)}" y2="${y(r.v)}"/><text class="ref-label" x="${W - R}" y="${y(r.v) - 4}" text-anchor="end">${esc(r.label)}</text>`; });
-      g += timeAxis(tEnd, x, H - 5);
-      g += `<path class="line" style="stroke:var(--${s.color})" d="${pathOf(pts, x, y, s.get)}"/>`;
-      if (s.key === "vs") g += `<path class="line over" d="${pathOf(pts, x, y, (p) => (p.vs > 10 ? p.vs : null))}"/>`;
-      g += cursorEls(T, H - B);
-      html += `<div class="pchart"><h3>${esc(s.title)} <span class="muted">(${s.unit})</span></h3>
-        <svg class="sync" data-key="${s.key}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(s.title)}">${g}</svg></div>`;
-      charts.push({ key: s.key, y, get: s.get, color: s.color });
-    });
-    return { html, charts, x, tEnd };
+  /** Value range of a series, widened for its reference lines and sign. */
+  function seriesRange(s, pts) {
+    const vals = pts.map(s.get).filter((v) => v != null && Number.isFinite(v));
+    if (!vals.length) return null;
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (s.zero) lo = Math.min(0, lo);
+    if (s.signed) { const a = Math.max(Math.abs(lo), Math.abs(hi), 12); lo = -a; hi = a; }
+    (s.ref || []).forEach((r) => { if (r.v <= hi * 1.6) hi = Math.max(hi, r.v); });
+    return scale(lo, hi, 3, s.d === 2 ? 0.1 : 1);
   }
 
-  function tissueChart(pts, x, tEnd) {
-    const rowH = 8, T = 6, B = 22, H = T + 16 * rowH + B;
+  /** Depth profile: grid, area, mean depth, ceiling, events. */
+  function depthLayer(d, pts, x, tEnd, T, Bm) {
+    const sc = scale(0, Math.max(...pts.map((p) => p.d)) * 1.05, 4, 1);
+    const y = (v) => T + ((Bm - T) * (v - sc.lo)) / (sc.hi - sc.lo);
+    let g = sc.ticks.map((t) => `<line class="grid-line" x1="${L}" x2="${x(tEnd)}" y1="${y(t)}" y2="${y(t)}"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${fmt(t, 0)} m</text>`).join("");
+    const line = pathOf(pts, x, y, (p) => p.d);
+    g += `<path class="area" d="${line}L${x(tEnd)},${y(0)}L${x(0)},${y(0)}Z"/><path class="line" d="${line}"/>`;
+    g += `<path class="line avg" d="${pathOf(pts, x, y, (p) => p.avg)}"/>`;
+    if (d.calc.maxCeiling > 0) g += `<path class="ceiling" d="${pathOf(pts, x, y, (p) => p.ceiling)}L${x(tEnd)},${y(0)}L${x(0)},${y(0)}Z"/>`;
+    let lastLabel = -1e9;
+    (d.events || []).forEach((e) => {
+      g += `<line class="ev" x1="${x(e.t)}" x2="${x(e.t)}" y1="${T}" y2="${Bm}"/>`;
+      if (x(e.t) - lastLabel > 70) { g += `<text x="${x(e.t) + 3}" y="${T + 10}">${esc(e.name)}</text>`; lastLabel = x(e.t); }
+    });
+    const mi = pts.reduce((b, p, i) => (p.d > pts[b].d ? i : b), 0);
+    g += `<text x="${x(pts[mi].t)}" y="${y(pts[mi].d) + 16}" text-anchor="middle" class="strong">${fmt(pts[mi].d)} m</text>`;
+    return { g, y };
+  }
+  const depthLegend = (d) => `<span><i class="sw" style="background:var(--c1)"></i>Depth</span><span><i class="sw dash"></i>Mean depth so far</span>${d.calc.maxCeiling > 0 ? `<span><i class="sw ceil"></i>Ceiling (GF ${GFH}%)</span>` : ""}`;
+
+  function tissueRects(pts, x, tEnd, top, rowH) {
     const cols = Math.min(pts.length, 160);
     const idx = Array.from({ length: cols }, (_, i) => Math.round((i * (pts.length - 1)) / (cols - 1 || 1)));
     let g = "";
@@ -426,15 +401,91 @@
       const w = Math.max(0.5, x(t1) - x(t0));
       p.tissue.forEach((v, c) => {
         const o = Math.max(0.04, Math.min(1, v / 100));
-        g += `<rect x="${x(t0).toFixed(1)}" y="${T + c * rowH}" width="${(w + 0.4).toFixed(1)}" height="${rowH - 1}" fill="var(--c1)" fill-opacity="${o.toFixed(2)}"/>`;
+        g += `<rect x="${x(t0).toFixed(1)}" y="${top + c * rowH}" width="${(w + 0.4).toFixed(1)}" height="${rowH - 1}" fill="var(--c1)" fill-opacity="${o.toFixed(2)}"/>`;
       });
     });
-    g += `<text x="${L - 6}" y="${T + rowH}" text-anchor="end">5 min</text><text x="${L - 6}" y="${T + 16 * rowH}" text-anchor="end">635</text>`;
-    g += timeAxis(tEnd, x, H - 5);
-    g += cursorEls(T, T + 16 * rowH);
-    return `<div class="pchart"><h3>Tissue nitrogen loading <span class="muted">(16 compartments by half-time, fast at top; shade = % of the surfacing M-value)</span></h3>
-      <div class="legend"><span>0%</span><i class="ramp"></i><span>100%</span></div>
-      <svg class="sync" data-key="tissue" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tissue loading heatmap">${g}</svg></div>`;
+    return g + `<text x="${L - 6}" y="${top + rowH}" text-anchor="end">fast</text><text x="${L - 6}" y="${top + 16 * rowH}" text-anchor="end">slow</text>`;
+  }
+  const tissueLegend = `<span>Tissue N₂ (16 compartments, % of surfacing limit): 0%</span><i class="ramp"></i><span>100%</span>`;
+
+  /** All selected curves on one plot. Depth keeps the left axis; every other curve is
+   *  scaled to its own range (labelled at the right end), exact values are in the hover box. */
+  function overlayCharts(d, pts) {
+    const R = 132, tEnd = pts[pts.length - 1].t;
+    const x = (t) => L + ((W - L - R) * t) / tEnd;
+    const active = SERIES.filter((s) => seriesState[s.key] && !s.disabled && !s.heatmap).map((s) => ({ s, sc: seriesRange(s, pts) })).filter((a) => a.sc);
+    const tissueOn = seriesState.tissue;
+    const T = 14, Bm = 300, rowH = 5, stripTop = Bm + 34, H = (tissueOn ? stripTop + 16 * rowH : Bm) + 28;
+    const dl = depthLayer(d, pts, x, tEnd, T, Bm);
+    let g = dl.g;
+    const charts = [{ key: "depth", y: dl.y, get: (p) => p.d, color: "c1" }];
+    const labels = [];
+    active.forEach(({ s, sc }) => {
+      const y = (v) => T + 8 + (Bm - T - 16) * (1 - (v - sc.lo) / (sc.hi - sc.lo));
+      (s.ref || []).forEach((r) => {
+        if (r.v >= sc.lo && r.v <= sc.hi) g += `<line class="ref ov" style="stroke:var(--${s.color})" x1="${L}" x2="${x(tEnd)}" y1="${y(r.v)}" y2="${y(r.v)}"/><text class="ref-label ov" x="${L + 4}" y="${y(r.v) - 4}">${esc(s.tag + " " + r.label)}</text>`;
+      });
+      if (s.signed) g += `<line class="ref ov zero" style="stroke:var(--${s.color})" x1="${L}" x2="${x(tEnd)}" y1="${y(0)}" y2="${y(0)}"/>`;
+      g += `<path class="line ov" style="stroke:var(--${s.color})" d="${pathOf(pts, x, y, s.get)}"/>`;
+      if (s.key === "vs") g += `<path class="line over" d="${pathOf(pts, x, y, (p) => (p.vs > 10 ? p.vs : null))}"/>`;
+      const last = [...pts].reverse().find((p) => s.get(p) != null && Number.isFinite(s.get(p)));
+      labels.push({ s, y: y(s.get(last)), txt: `${s.tag} ${fmt(sc.lo, s.d ?? 1)}–${fmt(sc.hi, s.d ?? 1)} ${s.unit}` });
+      charts.push({ key: s.key, y, get: s.get, color: s.color });
+    });
+    // end labels, nudged apart so they never overlap
+    labels.sort((a, b) => a.y - b.y);
+    for (let i = 1; i < labels.length; i++) labels[i].y = Math.max(labels[i].y, labels[i - 1].y + 14);
+    const over = labels.length ? labels[labels.length - 1].y - (Bm + 6) : 0;
+    if (over > 0) labels.forEach((l) => (l.y -= over));
+    labels.forEach((l) => {
+      g += `<line x1="${x(tEnd) + 6}" x2="${x(tEnd) + 18}" y1="${l.y}" y2="${l.y}" style="stroke:var(--${l.s.color});stroke-width:3;stroke-linecap:round"/>`;
+      g += `<text class="end-label" x="${x(tEnd) + 22}" y="${l.y + 4}">${esc(l.txt)}</text>`;
+    });
+    g += timeAxis(tEnd, x, Bm + 18);
+    if (tissueOn) { g += tissueRects(pts, x, tEnd, stripTop, rowH); charts.push({ key: "tissue" }); }
+    g += cursorEls(T, tissueOn ? stripTop + 16 * rowH : Bm, charts.filter((c) => c.get).map((c) => c.key));
+    const html = `<div class="pchart"><div class="legend">${depthLegend(d)}${tissueOn ? tissueLegend : ""}</div>
+      <svg class="sync" viewBox="0 0 ${W} ${H}" role="img" aria-label="Dive profile with selected curves">${g}</svg>
+      ${active.length ? `<p class="muted small">Each curve uses its own scale (range shown at its label); hover for exact values.</p>` : ""}</div>`;
+    return { html, charts, x, tEnd, L, R };
+  }
+
+  /** One small chart per selected curve, stacked under the profile. */
+  function separateCharts(d, pts) {
+    const R = 16, tEnd = pts[pts.length - 1].t;
+    const x = (t) => L + ((W - L - R) * t) / tEnd;
+    const charts = [];
+    let html = "";
+    {
+      const H = 270, T = 12, Bm = H - 28;
+      const dl = depthLayer(d, pts, x, tEnd, T, Bm);
+      const g = dl.g + timeAxis(tEnd, x, H - 8) + cursorEls(T, Bm, ["depth"]);
+      html += `<div class="pchart"><div class="legend">${depthLegend(d)}</div><svg class="sync" viewBox="0 0 ${W} ${H}" role="img" aria-label="Depth profile">${g}</svg></div>`;
+      charts.push({ key: "depth", y: dl.y, get: (p) => p.d, color: "c1" });
+    }
+    SERIES.forEach((s) => {
+      if (!seriesState[s.key] || s.disabled) return;
+      if (s.heatmap) {
+        const rowH = 8, T = 6, H = T + 16 * rowH + 22;
+        const g = tissueRects(pts, x, tEnd, T, rowH) + timeAxis(tEnd, x, H - 5) + cursorEls(T, T + 16 * rowH, []);
+        html += `<div class="pchart"><div class="legend">${tissueLegend}</div><svg class="sync" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tissue loading">${g}</svg></div>`;
+        return;
+      }
+      const sc = seriesRange(s, pts);
+      if (!sc) return;
+      const H = 130, T = 10, Bm = H - 22;
+      const y = (v) => T + (Bm - T) * (1 - (v - sc.lo) / (sc.hi - sc.lo));
+      const tf = tickFmt(sc);
+      let g = sc.ticks.map((t) => `<line class="grid-line${t === 0 && s.signed ? " zero" : ""}" x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${tf(t)}</text>`).join("");
+      (s.ref || []).forEach((r) => { if (r.v >= sc.lo && r.v <= sc.hi) g += `<line class="ref" x1="${L}" x2="${W - R}" y1="${y(r.v)}" y2="${y(r.v)}"/><text class="ref-label" x="${W - R}" y="${y(r.v) - 4}" text-anchor="end">${esc(r.label)}</text>`; });
+      g += timeAxis(tEnd, x, H - 5);
+      g += `<path class="line" style="stroke:var(--${s.color})" d="${pathOf(pts, x, y, s.get)}"/>`;
+      if (s.key === "vs") g += `<path class="line over" d="${pathOf(pts, x, y, (p) => (p.vs > 10 ? p.vs : null))}"/>`;
+      g += cursorEls(T, Bm, [s.key]);
+      html += `<div class="pchart"><h3>${esc(s.title)} <span class="muted">(${s.unit})</span></h3><svg class="sync" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(s.title)}">${g}</svg></div>`;
+      charts.push({ key: s.key, y, get: s.get, color: s.color });
+    });
+    return { html, charts, x, tEnd, L, R };
   }
 
   function readout(d, p) {
@@ -461,20 +512,22 @@
     const move = (e) => {
       const r = e.currentTarget.getBoundingClientRect();
       const xv = ((e.clientX - r.left) * W) / r.width;
-      if (xv < L - 4 || xv > W - R + 4) { hide(); return; }
-      const t = Math.max(0, Math.min(built.tEnd, ((xv - L) / (W - L - R)) * built.tEnd));
+      if (xv < built.L - 4 || xv > W - built.R + 4) { hide(); return; }
+      const t = Math.max(0, Math.min(built.tEnd, ((xv - built.L) / (W - built.L - built.R)) * built.tEnd));
       let lo = 0, hi = pts.length - 1;
       while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m].t <= t) lo = m; else hi = m; }
       const p = t - pts[lo].t < pts[hi].t - t ? pts[lo] : pts[hi];
       const px = built.x(p.t);
       svgs.forEach((s) => {
-        const c = byKey[s.dataset.key], hair = s.querySelector(".xhair"), hl = s.querySelector(".hl");
+        const hair = s.querySelector(".xhair");
         hair.setAttribute("x1", px); hair.setAttribute("x2", px); hair.setAttribute("visibility", "visible");
-        const v = c && c.get ? c.get(p) : null;
-        if (v != null && Number.isFinite(v)) {
-          hl.setAttribute("cx", px); hl.setAttribute("cy", c.y(v)); hl.setAttribute("visibility", "visible");
-          hl.style.stroke = c.color ? `var(--${c.color})` : "";
-        } else hl.setAttribute("visibility", "hidden");
+        s.querySelectorAll(".hl").forEach((hl) => {
+          const c = byKey[hl.dataset.k], v = c && c.get ? c.get(p) : null;
+          if (v != null && Number.isFinite(v)) {
+            hl.setAttribute("cx", px); hl.setAttribute("cy", c.y(v)); hl.setAttribute("visibility", "visible");
+            hl.style.stroke = `var(--${c.color})`;
+          } else hl.setAttribute("visibility", "hidden");
+        });
       });
       tip.innerHTML = readout(d, p);
       tip.hidden = false;
@@ -518,7 +571,9 @@
       <div class="card section">
         <div class="chart-head"><h2>Profile${d.manual ? ' <span class="muted">(entered by hand, estimated)</span>' : ""}</h2>
           <span class="muted small">Move along any chart to read all values at that moment.</span></div>
-        ${pts.length ? chips("dv-chips", SERIES, seriesState) + `<div id="dcharts" class="chart"></div><p class="muted small">${CALC_NOTE}</p>` : `<p class="empty">No profile recorded.</p>`}
+        ${pts.length ? `<div class="chart-tools">${chips("dv-chips", SERIES, seriesState)}
+          <div class="seg" role="group" aria-label="Chart layout"><button data-mode="overlay" aria-pressed="${chartMode === "overlay"}">Overlay</button><button data-mode="separate" aria-pressed="${chartMode === "separate"}">Separate</button></div></div>
+          <div id="dcharts" class="chart"></div><p class="muted small">${CALC_NOTE}</p>` : `<p class="empty">No profile recorded.</p>`}
       </div>
       <div class="grid g3 section">
         <div class="card"><h2>Dive</h2><dl class="kv">
@@ -547,16 +602,271 @@
 
     if (pts.length) {
       const draw = () => {
-        const built = diveCharts(d, pts);
+        const built = chartMode === "overlay" ? overlayCharts(d, pts) : separateCharts(d, pts);
         const box = app.querySelector("#dcharts");
         box.innerHTML = built.html;
         bindSync(box, d, pts, built);
       };
       bindChips("dv-chips", seriesState, "diveCharts", draw);
+      app.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => {
+        chartMode = b.dataset.mode; store.set("diveChartMode", chartMode);
+        app.querySelectorAll(".seg button").forEach((o) => o.setAttribute("aria-pressed", o === b));
+        draw();
+      }));
       draw();
     }
     if (site.lat != null) makeMap(app.querySelector("#smap"), [d.siteId], { zoom: 13, satellite: true });
     app.querySelectorAll(".gallery button").forEach((b) => b.addEventListener("click", () => openLightbox(d.photos, +b.dataset.k)));
+  }
+
+  // ------------------------------------------------------------ calculators
+  // NOAA single-exposure oxygen limits (ppO2 bar -> minutes) for CNS %
+  const NOAA = [[0.6, 720], [0.7, 570], [0.8, 450], [0.9, 360], [1.0, 300], [1.1, 240], [1.2, 210], [1.3, 180], [1.4, 150], [1.5, 120], [1.6, 45]];
+  function cnsLimit(pp) {
+    if (pp < 0.5) return Infinity;
+    if (pp <= 0.6) return 720;
+    if (pp > 1.6) return 0;
+    for (let i = 1; i < NOAA.length; i++) if (pp <= NOAA[i][0]) {
+      const [p0, m0] = NOAA[i - 1], [p1, m1] = NOAA[i];
+      return m0 + ((m1 - m0) * (pp - p0)) / (p1 - p0);
+    }
+    return 45;
+  }
+  const loggedSac = (() => { const s = DIVES.filter((d) => d.sac && !d.manual).map((d) => d.sac); return s.length ? Math.round((sum(s) / s.length) * 10) / 10 : 18; })();
+
+  const CALCS = [
+    {
+      id: "nitrox", title: "Nitrox: MOD, best mix and oxygen exposure",
+      desc: "Maximum operating depth for a mix, the best mix for a planned depth, and the oxygen and narcotic load at that depth.",
+      fields: [
+        { id: "o2", label: "O₂ in mix (%)", value: 32, min: 21, max: 100, step: 1 },
+        { id: "pp", label: "Max ppO₂ (bar)", type: "select", value: "1.4", options: ["1.2", "1.3", "1.4", "1.5", "1.6"] },
+        { id: "depth", label: "Planned depth (m)", value: 25, min: 0, max: 100, step: 1 },
+        { id: "time", label: "Planned time (min)", value: 45, min: 1, max: 300, step: 1 },
+      ],
+      run(v, e) {
+        const f = v.o2 / 100, P = e.pamb(v.depth);
+        const mod = Math.max(0, (v.pp / f - e.psurf) / e.barPerM);
+        const mod16 = Math.max(0, (1.6 / f - e.psurf) / e.barPerM);
+        const best = Math.min(100, Math.floor((v.pp / P) * 100));
+        const pp = P * f;
+        const ead = Math.max(0, ((P * (1 - f)) / 0.7902 - e.psurf) / e.barPerM);
+        const lim = cnsLimit(pp), cns = lim === Infinity ? 0 : lim === 0 ? Infinity : (v.time / lim) * 100;
+        return [
+          res("MOD", fmt(mod, 1), "m", `at ppO₂ ${v.pp} bar`),
+          res("Contingency MOD", fmt(mod16, 1), "m", "at ppO₂ 1.6 bar"),
+          res("Best mix", best >= 21 ? `EAN${best}` : "Air", "", best < 21 ? "depth too deep for nitrox at this ppO₂" : `for ${fmt(v.depth, 0)} m at ${v.pp} bar`),
+          res(`ppO₂ at ${fmt(v.depth, 0)} m`, fmtF(pp, 2), "bar", pp > v.pp ? "exceeds your limit" : "", pp > v.pp),
+          res("Equivalent air depth", fmt(ead, 1), "m", "narcotic / N₂ equivalent on air"),
+          res("CNS for the planned time", cns === Infinity ? "over" : fmt(cns, 0), cns === Infinity ? "" : "%", lim === Infinity ? "ppO₂ below 0.5 bar" : `NOAA limit ${fmt(lim, 0)} min at this ppO₂`, cns > 80),
+        ].join("");
+      },
+    },
+    {
+      id: "ndl", title: "No-decompression limit",
+      desc: `Bühlmann ZHL-16C with your gradient factor, descending at 18 m/min; bottom time counts from leaving the surface. Optionally add a previous dive (square profile, 3-minute stop at 5 m) and the surface interval since.`,
+      fields: [
+        { id: "depth", label: "Depth (m)", value: 18, min: 3, max: 60, step: 1 },
+        { id: "o2", label: "O₂ in mix (%)", value: 21, min: 21, max: 40, step: 1 },
+        { id: "gf", label: "GF high (%)", value: GFH, min: 50, max: 100, step: 5 },
+        { id: "rep", label: "Previous dive", type: "select", value: "no", options: ["no", "yes"] },
+        { id: "pdepth", label: "Previous depth (m)", value: 18, min: 0, max: 60, step: 1, showIf: (v) => v.rep === "yes" },
+        { id: "ptime", label: "Previous time (min)", value: 45, min: 0, max: 200, step: 1, showIf: (v) => v.rep === "yes" },
+        { id: "po2", label: "Previous O₂ (%)", value: 21, min: 21, max: 40, step: 1, showIf: (v) => v.rep === "yes" },
+        { id: "si", label: "Surface interval (min)", value: 60, min: 0, max: 2880, step: 5, showIf: (v) => v.rep === "yes" },
+      ],
+      run(v, e) {
+        const prev = v.rep === "yes" ? { depth: v.pdepth, time: v.ptime, fO2: v.po2 / 100, si: v.si } : null;
+        const plan = (depth, o2) => CALC.planNdl({ depth, fO2: o2 / 100, gf: v.gf / 100, salt: e.salt, psurf: e.psurf, prev });
+        const r = plan(v.depth, v.o2);
+        const mod = (1.4 / (v.o2 / 100) - e.psurf) / e.barPerM;
+        const nd = (x) => (x === Infinity || x > 200 ? "> 200" : x <= 0 ? "deco" : fmt(Math.floor(x), 0));
+        const mixes = [21, 32, 36].concat([21, 32, 36].includes(v.o2) ? [] : [v.o2]);
+        let table = `<table class="mini"><thead><tr><th>Depth</th>${mixes.map((m) => `<th>${m === 21 ? "Air" : "EAN" + m}</th>`).join("")}</tr></thead><tbody>`;
+        for (let dd = 9; dd <= 40; dd += 3) {
+          table += `<tr><td>${dd} m</td>${mixes.map((m) => { const md = (1.4 / (m / 100) - e.psurf) / e.barPerM; return `<td>${dd > md + 0.05 ? '<span class="muted">past MOD</span>' : nd(plan(dd, m).ndl)}</td>`; }).join("")}</tr>`;
+        }
+        table += `</tbody></table>`;
+        return [
+          res("No-deco limit", nd(r.ndl), r.ndl > 0 && r.ndl !== Infinity && r.ndl <= 200 ? "min" : "", v.depth > mod + 0.05 ? `deeper than this mix's MOD (${fmt(mod, 1)} m at 1.4 bar)` : `at ${fmt(v.depth, 0)} m`, v.depth > mod + 0.05),
+          prev ? res("Residual surface GF", fmt(r.startGF, 0), "%", "at the start of this dive") : "",
+        ].join("") + `<div class="subhead" style="grid-column:1/-1">No-deco limits (min) at GF ${fmt(v.gf, 0)}%${prev ? ", with the previous dive" : ""}; ppO₂ limit 1.4 bar</div><div style="grid-column:1/-1">${table}</div>`;
+      },
+    },
+    {
+      id: "gas", title: "Gas plan and rock bottom",
+      desc: "Gas for a square-profile dive (descent 18 m/min, ascent 9 m/min, 3-minute stop at 5 m), and the minimum gas to bring you and a buddy up from depth when something goes wrong.",
+      fields: [
+        { id: "cyl", label: "Cylinder (l)", value: 12, min: 1, max: 30, step: 0.5 },
+        { id: "start", label: "Start pressure (bar)", value: 200, min: 50, max: 300, step: 5 },
+        { id: "depth", label: "Depth (m)", value: 20, min: 1, max: 60, step: 1 },
+        { id: "time", label: "Bottom time (min)", value: 35, min: 1, max: 200, step: 1 },
+        { id: "sac", label: "Your SAC (l/min)", value: loggedSac, min: 5, max: 50, step: 0.5, hint: "average of your logged dives" },
+        { id: "stress", label: "Stress factor", value: 1.5, min: 1, max: 3, step: 0.1 },
+        { id: "reserve", label: "Reserve on surfacing (bar)", value: 50, min: 0, max: 100, step: 5 },
+      ],
+      run(v, e) {
+        const P = e.pamb(v.depth), stop = Math.min(5, v.depth);
+        const avgP = (a, b) => e.pamb((a + b) / 2);
+        const desc = v.depth / 18, bottom = Math.max(0, v.time - desc), up = (v.depth - stop) / 9;
+        const litres = v.sac * (desc * avgP(0, v.depth) + bottom * P + up * avgP(v.depth, stop) + 3 * e.pamb(stop) + (stop / 9) * avgP(stop, 0));
+        const bar = litres / v.cyl, endP = v.start - bar;
+        // rock bottom: 1 min to sort the problem at depth, then ascent and stop, two divers at stressed SAC
+        const team = v.sac * v.stress * 2;
+        const rbL = team * (1 * P + up * avgP(v.depth, stop) + 3 * e.pamb(stop) + (stop / 9) * avgP(stop, 0));
+        const rb = Math.ceil(rbL / v.cyl / 10) * 10;
+        // longest bottom time that still leaves rock bottom (and the reserve) in the cylinder
+        const floor = Math.max(rb, v.reserve);
+        const fixedL = v.sac * (desc * avgP(0, v.depth) + up * avgP(v.depth, stop) + 3 * e.pamb(stop) + (stop / 9) * avgP(stop, 0));
+        const maxBottom = desc + Math.max(0, ((v.start - floor) * v.cyl - fixedL) / (v.sac * P));
+        const turn = v.start - (v.start - floor) / 2;
+        return [
+          res("Gas needed", fmt(litres, 0), "l", `${fmt(bar, 0)} bar from this cylinder`),
+          res("Pressure on surfacing", fmt(endP, 0), "bar", endP < v.reserve ? "below your reserve" : "", endP < v.reserve),
+          res("Rock bottom", fmt(rb, 0), "bar", `${fmt(rbL, 0)} l for two divers at ${fmt(team, 1)} l/min`),
+          res("Max bottom time", fmt(Math.floor(maxBottom), 0), "min", `keeps ${fmt(floor, 0)} bar at the end of the bottom phase`),
+          res("Turn pressure (half of usable)", fmt(Math.ceil(turn / 5) * 5, 0), "bar", "for out-and-back dives"),
+        ].join("");
+      },
+    },
+    {
+      id: "airtime", title: "Air time remaining",
+      desc: "How long the gas lasts at a given depth before you reach your reserve (ascent not included).",
+      fields: [
+        { id: "cyl", label: "Cylinder (l)", value: 12, min: 1, max: 30, step: 0.5 },
+        { id: "now", label: "Current pressure (bar)", value: 120, min: 0, max: 300, step: 5 },
+        { id: "depth", label: "Depth (m)", value: 15, min: 0, max: 60, step: 1 },
+        { id: "sac", label: "SAC (l/min)", value: loggedSac, min: 5, max: 50, step: 0.5 },
+        { id: "reserve", label: "Reserve (bar)", value: 50, min: 0, max: 100, step: 5 },
+      ],
+      run(v, e) {
+        const rate = v.sac * e.pamb(v.depth);
+        const t = Math.max(0, ((v.now - v.reserve) * v.cyl) / rate);
+        return [res("Time to reserve", fmt(Math.floor(t), 0), "min"), res("Consumption at depth", fmt(rate, 1), "l/min"), res("Pressure drop", fmt(rate / v.cyl, 1), "bar/min")].join("");
+      },
+    },
+    {
+      id: "sac", title: "SAC from a dive",
+      desc: "Surface air consumption from cylinder pressures, time and average depth.",
+      fields: [
+        { id: "cyl", label: "Cylinder (l)", value: 12, min: 1, max: 30, step: 0.5 },
+        { id: "start", label: "Start pressure (bar)", value: 200, min: 0, max: 300, step: 5 },
+        { id: "end", label: "End pressure (bar)", value: 60, min: 0, max: 300, step: 5 },
+        { id: "time", label: "Dive time (min)", value: 45, min: 1, max: 300, step: 1 },
+        { id: "avg", label: "Average depth (m)", value: 12, min: 0, max: 60, step: 0.5 },
+      ],
+      run(v, e) {
+        const used = (v.start - v.end) * v.cyl, sac = used / v.time / (e.pamb(v.avg) / e.psurf);
+        return [res("SAC", fmt(sac, 1), "l/min", `your logged average is ${fmt(loggedSac, 1)} l/min`), res("Gas used", fmt(used, 0), "l"), res("Consumption at depth", fmt(used / v.time, 1), "l/min")].join("");
+      },
+    },
+  ];
+  // ------------------------------------------------------------ weighting
+  // Rule-of-thumb weighting for salt water: share of body weight plus fixed extras.
+  const SUITS = {
+    "Swimsuit / none": { pct: 0, add: 0, thick: 0, say: "no exposure suit adds almost no buoyancy" },
+    "Skin / rash guard": { pct: 0.02, add: 0, thick: 0, say: "a skin suit adds very little buoyancy" },
+    "3 mm shorty": { pct: 0.04, add: 0, thick: 3, say: "a 3 mm shorty traps a little gas in its neoprene" },
+    "3 mm full suit": { pct: 0.06, add: 0, thick: 3, say: "a 3 mm full suit adds about 6% of body weight in buoyancy" },
+    "5 mm full suit": { pct: 0.08, add: 0, thick: 5, say: "a 5 mm full suit adds about 8% of body weight in buoyancy" },
+    "7 mm full suit": { pct: 0.1, add: 0, thick: 7, say: "a 7 mm full suit adds about 10% of body weight in buoyancy" },
+    "7 mm + hood, gloves, boots": { pct: 0.1, add: 1.5, thick: 7, say: "a 7 mm suit adds about 10% of body weight, and hood, gloves and boots add roughly 1.5 kg more" },
+    "Drysuit, shell + undersuit": { pct: 0.1, add: 3, thick: 99, say: "a shell drysuit with undergarments needs about 10% of body weight plus around 3 kg for the trapped air" },
+    "Drysuit, neoprene": { pct: 0.12, add: 4, thick: 99, say: "a neoprene drysuit needs about 12% of body weight plus around 4 kg" },
+  };
+  const TANKS = {
+    "Steel 12 l": { add: -1, say: "a steel 12 l tank stays negative when nearly empty, so you need about 1 kg less" },
+    "Steel 15 l": { add: -2, say: "a steel 15 l tank stays clearly negative, so you need about 2 kg less" },
+    "Steel 10 l": { add: -0.5, say: "a steel 10 l tank is slightly negative when nearly empty, saving about 0.5 kg" },
+    "Aluminium 11.1 l (AL80)": { add: 2, say: "an aluminium 11 l tank turns about 2 kg buoyant when nearly empty, so you add that" },
+    "Aluminium 7 l": { add: 1, say: "a small aluminium tank turns about 1 kg buoyant when nearly empty" },
+  };
+  const suitThickness = (txt) => {
+    if (!txt) return null;
+    if (/dry/i.test(txt)) return 99;
+    if (/skin|lycra/i.test(txt)) return 0;
+    const m = txt.match(/(\d+(?:\.\d+)?)\s*mm/i);
+    return m ? Math.round(+m[1]) : null;
+  };
+  const WEIGHT_CALC = {
+    id: "weight", title: "Weight check",
+    desc: "A starting point for how much lead to carry, from your body weight, suit, tank and the water type above. Confirm it with a buoyancy check at the surface with about 50 bar left.",
+    fields: [
+      { id: "body", label: "Your weight (kg)", value: 75, min: 30, max: 200, step: 1 },
+      { id: "suit", label: "Suit", type: "select", value: "5 mm full suit", options: Object.keys(SUITS) },
+      { id: "tank", label: "Tank", type: "select", value: "Aluminium 11.1 l (AL80)", options: Object.keys(TANKS) },
+    ],
+    run(v, e) {
+      const suit = SUITS[v.suit] || SUITS["5 mm full suit"], tank = TANKS[v.tank] || TANKS["Steel 12 l"];
+      const base = v.body * suit.pct + suit.add;
+      const fresh = e.salt ? 0 : -0.025 * v.body;
+      const kg = Math.max(0, Math.round((base + tank.add + fresh) * 2) / 2);
+      const why = `In ${e.salt ? "salt" : "fresh"} water at ${fmt(v.body, 0)} kg, ${suit.say} (${fmt(base, 1)} kg)` +
+        `${e.salt ? "" : `; fresh water is less buoyant, so about ${fmt(-fresh, 1)} kg comes off`}; ${tank.say}.`;
+      // compare with what the logbook says for a similar suit and water
+      const t = suit.thick;
+      const similar = DIVES.filter((d) => d.weight != null && suitThickness(d.suit) === t && (d.salt !== false) === e.salt);
+      const ws = similar.map((d) => d.weight);
+      const logLine = ws.length
+        ? `Your log: ${ws.length} dive${ws.length > 1 ? "s" : ""} in a similar suit in ${e.salt ? "salt" : "fresh"} water used ${fmt(Math.min(...ws), 1)}${Math.max(...ws) !== Math.min(...ws) ? `–${fmt(Math.max(...ws), 1)}` : ""} kg (${[...new Set(similar.map((d) => d.suit))].map(esc).join("; ")}).`
+        : "No logged dives with a similar suit and water type to compare.";
+      return res("Suggested weight", fmt(kg, 1), "kg", "starting point, then check at the surface") +
+        `<p class="why" style="grid-column:1/-1">${esc(why)}</p><p class="muted small" style="grid-column:1/-1;margin:0">${logLine}</p>`;
+    },
+  };
+  CALCS.splice(1, 0, WEIGHT_CALC);
+
+  function res(label, value, unit, note = "", warn = false) {
+    return `<div class="res${warn ? " warn" : ""}"><div class="v">${value}${unit ? `<small>${unit}</small>` : ""}</div><div class="l">${label}</div>${note ? `<div class="${warn ? "note" : "l"}">${esc(note)}</div>` : ""}</div>`;
+  }
+
+  function viewTools() {
+    const saved = store.get("calcInputs", {});
+    const env = Object.assign({ water: "salt", psurf: 1.013 }, saved._env || {});
+    app.innerHTML = `
+      <div class="chart-head"><h2 style="font-size:22px">Dive calculators</h2><span class="muted small">Values are kept in this browser. For training and planning practice only; always follow your training, tables and dive computer.</span></div>
+      <div class="envbar card">
+        <label>Water<select id="env-water"><option value="salt"${env.water === "salt" ? " selected" : ""}>Salt (1030 kg/m³)</option><option value="fresh"${env.water === "fresh" ? " selected" : ""}>Fresh (1000 kg/m³)</option></select></label>
+        <label>Surface pressure (bar)<input id="env-psurf" type="number" step="0.001" min="0.6" max="1.1" value="${env.psurf}"></label>
+        <span class="muted small">Lower the surface pressure for altitude dives (about 0.9 bar at 1000 m).</span>
+      </div>
+      <div class="grid g2">${CALCS.map((c) => {
+        const vals = Object.assign({}, ...c.fields.map((f) => ({ [f.id]: f.value })), saved[c.id] || {});
+        return `<div class="card calc" id="calc-${c.id}"><h2>${esc(c.title)}</h2><p class="muted small desc">${esc(c.desc)}</p>
+          <div class="fields">${c.fields.map((f) => `<label data-f="${f.id}"${f.hint ? ` title="${esc(f.hint)}"` : ""}>${esc(f.label)}${f.type === "select"
+            ? `<select data-id="${f.id}">${f.options.map((o) => `<option${String(vals[f.id]) === o ? " selected" : ""}>${o}</option>`).join("")}</select>`
+            : `<input type="number" data-id="${f.id}" value="${vals[f.id]}" min="${f.min}" max="${f.max}" step="${f.step}">`}</label>`).join("")}</div>
+          <div class="results"></div></div>`;
+      }).join("")}</div>`;
+
+    const readEnv = () => {
+      const salt = app.querySelector("#env-water").value === "salt";
+      const psurf = parseFloat(app.querySelector("#env-psurf").value) || 1.013;
+      const barPerM = ((salt ? 1030 : 1000) * CALC.G) / 1e5;
+      return { salt, psurf, barPerM, pamb: (d) => psurf + d * barPerM };
+    };
+    const runCalc = (c) => {
+      const card = app.querySelector(`#calc-${c.id}`);
+      const v = {};
+      card.querySelectorAll("[data-id]").forEach((el) => {
+        const f = c.fields.find((x) => x.id === el.dataset.id);
+        v[f.id] = f.type === "select" ? (isNaN(+el.value) ? el.value : +el.value) : parseFloat(el.value);
+      });
+      c.fields.forEach((f) => { card.querySelector(`[data-f="${f.id}"]`).hidden = f.showIf ? !f.showIf(v) : false; });
+      const bad = c.fields.some((f) => f.type !== "select" && (!(f.showIf ? f.showIf(v) : true) ? false : !Number.isFinite(v[f.id])));
+      card.querySelector(".results").innerHTML = bad ? `<p class="empty">Enter all values.</p>` : c.run(v, readEnv());
+      const all = store.get("calcInputs", {}); all[c.id] = v; store.set("calcInputs", all);
+    };
+    const runAll = () => {
+      const all = store.get("calcInputs", {});
+      all._env = { water: app.querySelector("#env-water").value, psurf: parseFloat(app.querySelector("#env-psurf").value) || 1.013 };
+      store.set("calcInputs", all);
+      CALCS.forEach(runCalc);
+    };
+    CALCS.forEach((c) => app.querySelector(`#calc-${c.id}`).addEventListener("input", () => runCalc(c)));
+    app.querySelector(".envbar").addEventListener("input", runAll);
+    app.querySelector(".envbar").addEventListener("change", runAll);
+    runAll();
   }
 
   // ------------------------------------------------------------ lightbox
@@ -590,6 +900,7 @@
     document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", (parts[0] || "home") === a.dataset.nav || (parts[0] === "dive" && a.dataset.nav === "log")));
     if (parts[0] === "log") viewLog(params);
     else if (parts[0] === "dive") viewDive(decodeURIComponent(parts[1] || ""));
+    else if (parts[0] === "tools") viewTools();
     else viewHome();
   }
   addEventListener("hashchange", () => { route(); scrollTo(0, 0); });
