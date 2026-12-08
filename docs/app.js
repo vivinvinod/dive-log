@@ -391,7 +391,18 @@
   }
   const depthLegend = (d) => `<span><i class="sw" style="background:var(--c1)"></i>Depth</span><span><i class="sw dash"></i>Mean depth so far</span>${d.calc.maxCeiling > 0 ? `<span><i class="sw ceil"></i>Ceiling (GF ${GFH}%)</span>` : ""}`;
 
+  // viridis colormap (matplotlib), 11 stops
+  const VIRIDIS = ["#440154", "#482475", "#414487", "#355f8d", "#2a788e", "#21918c", "#22a884", "#44bf70", "#7ad151", "#bddf26", "#fde725"];
+  function viridis(t) {
+    t = Math.max(0, Math.min(1, t)) * (VIRIDIS.length - 1);
+    const i = Math.min(VIRIDIS.length - 2, Math.floor(t)), f = t - i;
+    const a = VIRIDIS[i], b = VIRIDIS[i + 1], ch = (h, k) => parseInt(h.slice(1 + 2 * k, 3 + 2 * k), 16);
+    return "#" + [0, 1, 2].map((k) => Math.round(ch(a, k) + (ch(b, k) - ch(a, k)) * f).toString(16).padStart(2, "0")).join("");
+  }
+
   function tissueRects(pts, x, tEnd, top, rowH) {
+    const dark = isDark(); // light paper: low load pale yellow, high load dark purple; dark mode the reverse
+
     const cols = Math.min(pts.length, 160);
     const idx = Array.from({ length: cols }, (_, i) => Math.round((i * (pts.length - 1)) / (cols - 1 || 1)));
     let g = "";
@@ -401,8 +412,8 @@
       const t1 = i === cols - 1 ? tEnd : (p.t + pts[idx[i + 1]].t) / 2;
       const w = Math.max(0.5, x(t1) - x(t0));
       p.tissue.forEach((v, c) => {
-        const o = Math.max(0.04, Math.min(1, v / 100));
-        g += `<rect x="${x(t0).toFixed(1)}" y="${top + c * rowH}" width="${(w + 0.4).toFixed(1)}" height="${rowH - 1}" fill="var(--c1)" fill-opacity="${o.toFixed(2)}"/>`;
+        const u = Math.max(0, Math.min(1, v / 100));
+        g += `<rect x="${x(t0).toFixed(1)}" y="${top + c * rowH}" width="${(w + 0.4).toFixed(1)}" height="${rowH - 1}" fill="${viridis(dark ? u : 1 - u)}" fill-opacity="${(0.12 + 0.88 * u).toFixed(2)}"/>`;
       });
     });
     return g + `<text x="${L - 6}" y="${top + rowH}" text-anchor="end">fast</text><text x="${L - 6}" y="${top + 16 * rowH}" text-anchor="end">slow</text>`;
